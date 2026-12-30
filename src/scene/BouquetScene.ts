@@ -164,7 +164,6 @@ export class BouquetScene {
   ) {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const isMobile = width <= 768;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
