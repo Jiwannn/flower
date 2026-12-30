@@ -20,7 +20,7 @@ export interface AnniversaryConfig {
 
 export const ANNIVERSARY_CONFIG: AnniversaryConfig = {
   recipientName: 'My Love',
-  senderName: 'Yours Always',
+  senderName: 'Octavio',
   giftLabel: 'A Surprise Gift',
   giftDateLabel: 'For You',
   tagSubtitle: 'A Surprise Gift',
@@ -36,7 +36,7 @@ export const ANNIVERSARY_CONFIG: AnniversaryConfig = {
     'Gugma ko kanimo labaw pa sa bisan unsang pulong nga akong masulti.',
     'Karon ug sa tanang panahon, ikaw ra gihapon ang akong pilion.',
   ],
-  letterClosing: 'ako rani si octavio mapagmahal,',
+  letterClosing: 'ako rani si mapagmahal,',
   flowerNotes: [
     {
       species: 'Eternal Heart Rose',
