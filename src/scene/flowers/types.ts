@@ -34,7 +34,8 @@ export function createBotanicalLeafMesh(
   length: number,
   width: number,
   material: THREE.Material,
-  castShadow = true
+  castShadow = true,
+  taperSilhouette = false
 ): THREE.Mesh {
   const segX = 4;
   const segY = 7;
@@ -44,15 +45,19 @@ export function createBotanicalLeafMesh(
 
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
+    const rawX = pos.getX(i);
     const y = pos.getY(i);
     const v = y / length;
-    const u = x / (width * 0.5);
+    const u = rawX / (width * 0.5);
+
+    const x = taperSilhouette
+      ? rawX * Math.max(0.08, Math.sin(Math.pow(v, 0.72) * Math.PI))
+      : rawX;
 
     // Gentle longitudinal arch + V-fold along midrib
     const archZ = -Math.pow(v, 1.7) * length * 0.24;
     const foldZ = Math.abs(u) * width * 0.08 * Math.sin(v * Math.PI);
-    pos.setZ(i, archZ + foldZ);
+    pos.setXYZ(i, x, y, archZ + foldZ);
   }
   geo.computeVertexNormals();
 

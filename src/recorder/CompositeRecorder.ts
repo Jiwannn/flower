@@ -71,7 +71,8 @@ export class CompositeRecorderStream {
 
   public drawFrame(webglCanvas: HTMLCanvasElement, state: CompositeDrawState): void {
     const now = performance.now();
-    if (now - this.lastDrawMs < 32) return; // ~30fps cap keeps mobile encoding smooth
+    const minIntervalMs = window.innerWidth <= 768 ? 41 : 32; // ~24fps on mobile, ~30fps on desktop
+    if (now - this.lastDrawMs < minIntervalMs) return;
     this.lastDrawMs = now;
 
     this.syncCanvasSize();
@@ -321,7 +322,7 @@ export class CompositeRecorderStream {
   private syncCanvasSize(): void {
     const vw = Math.max(320, window.innerWidth);
     const vh = Math.max(320, window.innerHeight);
-    const maxEdge = vw <= 768 ? 840 : 1200;
+    const maxEdge = vw <= 768 ? 640 : 1200;
     const scale = Math.min(1, maxEdge / Math.max(vw, vh));
 
     // Even dimensions ensure compatibility with H.264 / VP9 encoders

@@ -143,16 +143,14 @@ export function buildRealisticRose(
     midColor: palette.mid,
     tipColor: palette.tip,
     rimColor: palette.rim,
+    size: lowDetail ? 256 : 512,
   });
-  disposables.push(petalTex);
 
   const makePetalMat = (tintHex: string): THREE.Material =>
     lowDetail
       ? new THREE.MeshStandardMaterial({
           color: new THREE.Color(tintHex),
           map: petalTex,
-          bumpMap: textures.petalBump,
-          bumpScale: 0.009,
           roughness: palette.luminous ? 0.34 : 0.44,
           metalness: 0.0,
           emissive: palette.luminous ? new THREE.Color('#661830') : new THREE.Color('#000000'),
@@ -181,9 +179,10 @@ export function buildRealisticRose(
   const outerMat = makePetalMat(palette.outerTint);
   disposables.push(innerMat, midMat, outerMat);
 
-  const dewGeo = palette.luminous ? new THREE.SphereGeometry(0.009 * scale, 10, 8) : null;
-  const dewMat = palette.luminous
-    ? new THREE.MeshPhysicalMaterial({
+  const dewGeo = palette.luminous && !lowDetail ? new THREE.SphereGeometry(0.009 * scale, 10, 8) : null;
+  const dewMat =
+    palette.luminous && !lowDetail
+      ? new THREE.MeshPhysicalMaterial({
         color: '#ffffff',
         roughness: 0.03,
         metalness: 0.05,
@@ -205,9 +204,7 @@ export function buildRealisticRose(
   const leafMat = lowDetail
     ? new THREE.MeshStandardMaterial({
         map: textures.leafMap,
-        alphaMap: textures.leafAlpha,
-        alphaTest: 0.45,
-        roughness: 0.42,
+        roughness: 0.44,
         side: THREE.DoubleSide,
       })
     : new THREE.MeshPhysicalMaterial({
@@ -228,15 +225,16 @@ export function buildRealisticRose(
     0.028 * scale,
     0.021 * scale,
     stemMat,
-    lowDetail ? 18 : 28,
-    lowDetail ? 7 : 9,
+    lowDetail ? 14 : 28,
+    lowDetail ? 6 : 9,
     !lowDetail
   );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
-  // 2 compound rose leaves on upper stem above the vase rim
-  for (let l = 0; l < 2; l++) {
+  // Compound rose leaves on upper stem above the vase rim
+  const leafCount = lowDetail ? 1 : 2;
+  for (let l = 0; l < leafCount; l++) {
     const t = 0.74 + l * 0.13;
     const pt = curve.getPointAt(t);
     const tangent = curve.getTangentAt(t);
@@ -247,17 +245,19 @@ export function buildRealisticRose(
     leafCluster.rotation.order = 'YXZ';
     leafCluster.rotation.set(0.35, azimuth, 0.35);
 
-    const mainLeaf = createBotanicalLeafMesh(0.24 * scale, 0.14 * scale, leafMat, !lowDetail);
+    const mainLeaf = createBotanicalLeafMesh(0.24 * scale, 0.14 * scale, leafMat, !lowDetail, lowDetail);
     mainLeaf.rotation.x = 0.85;
     disposables.push(mainLeaf.geometry);
     leafCluster.add(mainLeaf);
 
-    for (const side of [-1, 1]) {
-      const sideLeaf = createBotanicalLeafMesh(0.16 * scale, 0.095 * scale, leafMat, !lowDetail);
-      sideLeaf.position.set(side * 0.02 * scale, 0.05 * scale, 0);
-      sideLeaf.rotation.set(0.95, side * 0.75, side * 0.25);
-      disposables.push(sideLeaf.geometry);
-      leafCluster.add(sideLeaf);
+    if (!lowDetail) {
+      for (const side of [-1, 1]) {
+        const sideLeaf = createBotanicalLeafMesh(0.16 * scale, 0.095 * scale, leafMat, true);
+        sideLeaf.position.set(side * 0.02 * scale, 0.05 * scale, 0);
+        sideLeaf.rotation.set(0.95, side * 0.75, side * 0.25);
+        disposables.push(sideLeaf.geometry);
+        leafCluster.add(sideLeaf);
+      }
     }
 
     leafCluster.quaternion.premultiply(
@@ -319,79 +319,107 @@ export function buildRealisticRose(
   const petalRigs: PetalRig[] = [];
   const goldenAngle = 2.3999632;
 
-  const whorls: Array<{
-    count: number;
-    radius: number;
-    yOffset: number;
-    width: number;
-    height: number;
-    cup: number;
-    reflex: number;
-    closedPitch: number;
-    openPitch: number;
-    spiralTilt: number;
-  }> = [
-    {
-      count: 4,
-      radius: 0.018 * scale,
-      yOffset: 0.034 * scale,
-      width: 0.115 * scale,
-      height: 0.145 * scale,
-      cup: 0.042 * scale,
-      reflex: 0.008 * scale,
-      closedPitch: 0.05,
-      openPitch: 0.22,
-      spiralTilt: 0.22,
-    },
-    {
-      count: 5,
-      radius: 0.03 * scale,
-      yOffset: 0.028 * scale,
-      width: 0.155 * scale,
-      height: 0.175 * scale,
-      cup: 0.052 * scale,
-      reflex: 0.022 * scale,
-      closedPitch: 0.1,
-      openPitch: 0.42,
-      spiralTilt: 0.18,
-    },
-    {
-      count: 6,
-      radius: 0.044 * scale,
-      yOffset: 0.022 * scale,
-      width: 0.195 * scale,
-      height: 0.2 * scale,
-      cup: 0.062 * scale,
-      reflex: 0.044 * scale,
-      closedPitch: 0.16,
-      openPitch: 0.66,
-      spiralTilt: 0.14,
-    },
-    {
-      count: 7,
-      radius: 0.058 * scale,
-      yOffset: 0.016 * scale,
-      width: 0.225 * scale,
-      height: 0.215 * scale,
-      cup: 0.062 * scale,
-      reflex: 0.068 * scale,
-      closedPitch: 0.22,
-      openPitch: 0.92,
-      spiralTilt: 0.1,
-    },
-    {
-      count: 8,
-      radius: 0.072 * scale,
-      yOffset: 0.01 * scale,
-      width: 0.245 * scale,
-      height: 0.22 * scale,
-      cup: 0.055 * scale,
-      reflex: 0.09 * scale,
-      closedPitch: 0.28,
-      openPitch: 1.18,
-      spiralTilt: 0.08,
-    },
-  ];
+  const whorls = lowDetail
+    ? [
+        {
+          count: 4,
+          radius: 0.022 * scale,
+          yOffset: 0.03 * scale,
+          width: 0.14 * scale,
+          height: 0.165 * scale,
+          cup: 0.048 * scale,
+          reflex: 0.015 * scale,
+          closedPitch: 0.08,
+          openPitch: 0.28,
+          spiralTilt: 0.2,
+        },
+        {
+          count: 5,
+          radius: 0.042 * scale,
+          yOffset: 0.022 * scale,
+          width: 0.205 * scale,
+          height: 0.205 * scale,
+          cup: 0.062 * scale,
+          reflex: 0.048 * scale,
+          closedPitch: 0.16,
+          openPitch: 0.68,
+          spiralTilt: 0.14,
+        },
+        {
+          count: 7,
+          radius: 0.066 * scale,
+          yOffset: 0.01 * scale,
+          width: 0.255 * scale,
+          height: 0.22 * scale,
+          cup: 0.056 * scale,
+          reflex: 0.088 * scale,
+          closedPitch: 0.26,
+          openPitch: 1.12,
+          spiralTilt: 0.08,
+        },
+      ]
+    : [
+        {
+          count: 4,
+          radius: 0.018 * scale,
+          yOffset: 0.034 * scale,
+          width: 0.115 * scale,
+          height: 0.145 * scale,
+          cup: 0.042 * scale,
+          reflex: 0.008 * scale,
+          closedPitch: 0.05,
+          openPitch: 0.22,
+          spiralTilt: 0.22,
+        },
+        {
+          count: 5,
+          radius: 0.03 * scale,
+          yOffset: 0.028 * scale,
+          width: 0.155 * scale,
+          height: 0.175 * scale,
+          cup: 0.052 * scale,
+          reflex: 0.022 * scale,
+          closedPitch: 0.1,
+          openPitch: 0.42,
+          spiralTilt: 0.18,
+        },
+        {
+          count: 6,
+          radius: 0.044 * scale,
+          yOffset: 0.022 * scale,
+          width: 0.195 * scale,
+          height: 0.2 * scale,
+          cup: 0.062 * scale,
+          reflex: 0.044 * scale,
+          closedPitch: 0.16,
+          openPitch: 0.66,
+          spiralTilt: 0.14,
+        },
+        {
+          count: 7,
+          radius: 0.058 * scale,
+          yOffset: 0.016 * scale,
+          width: 0.225 * scale,
+          height: 0.215 * scale,
+          cup: 0.062 * scale,
+          reflex: 0.068 * scale,
+          closedPitch: 0.22,
+          openPitch: 0.92,
+          spiralTilt: 0.1,
+        },
+        {
+          count: 8,
+          radius: 0.072 * scale,
+          yOffset: 0.01 * scale,
+          width: 0.245 * scale,
+          height: 0.22 * scale,
+          cup: 0.055 * scale,
+          reflex: 0.09 * scale,
+          closedPitch: 0.28,
+          openPitch: 1.18,
+          spiralTilt: 0.08,
+        },
+      ];
 
   let idx = 0;
   for (let w = 0; w < whorls.length; w++) {

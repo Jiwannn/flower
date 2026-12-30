@@ -173,11 +173,11 @@ export class BouquetScene {
       width <= 768;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !this.isMobileDevice,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, this.isMobileDevice ? 1.25 : 1.5)
+      Math.min(window.devicePixelRatio, this.isMobileDevice ? 1.15 : 1.5)
     );
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -253,11 +253,13 @@ export class BouquetScene {
 
     this.fillLight = new THREE.PointLight(
       MOOD_PRESETS.golden.fillColor,
-      MOOD_PRESETS.golden.fillIntensity,
+      this.isMobileDevice ? 0 : MOOD_PRESETS.golden.fillIntensity,
       9
     );
     this.fillLight.position.set(-2.2, 1.8, 2.4);
-    this.scene.add(this.fillLight);
+    if (!this.isMobileDevice) {
+      this.scene.add(this.fillLight);
+    }
 
     this.buildTableAndVase();
     this.buildBouquet();
@@ -438,7 +440,10 @@ export class BouquetScene {
       new THREE.Vector2(0.265, 0.085),
       new THREE.Vector2(0.0, 0.085),
     ]);
-    const vaseGeo = new THREE.LatheGeometry(vaseOutline.getPoints(72), 64);
+    const vaseGeo = new THREE.LatheGeometry(
+      vaseOutline.getPoints(this.isMobileDevice ? 40 : 72),
+      this.isMobileDevice ? 36 : 64
+    );
     // Single-pass double-shell crystal glass (back refraction tint + crisp front specular) for silky 60/120fps
     const vaseInnerMat = new THREE.MeshPhysicalMaterial({
       color: '#d9eceb',
@@ -679,7 +684,7 @@ export class BouquetScene {
       { kind: 'rose', key: 'crimson' },
     ];
 
-    const activeHeroSpecs = this.isMobileDevice ? heroSpecs.slice(0, 18) : heroSpecs;
+    const activeHeroSpecs = this.isMobileDevice ? heroSpecs.slice(0, 12) : heroSpecs;
     const lowDetail = this.isMobileDevice;
 
     activeHeroSpecs.forEach((spec, idx) => {
@@ -736,7 +741,7 @@ export class BouquetScene {
       this.scene.add(flower.root);
     });
 
-    const fillerCount = this.isMobileDevice ? 12 : 18;
+    const fillerCount = this.isMobileDevice ? 6 : 18;
     for (let f = 0; f < fillerCount; f++) {
       const ang = f * goldenAngle + 0.6;
       const kind = f % 3;
@@ -758,7 +763,7 @@ export class BouquetScene {
   }
 
   private buildAtmosphereAndBokehLens(): void {
-    const starCount = 220;
+    const starCount = this.isMobileDevice ? 80 : 220;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = Math.random() * Math.PI * 2;
@@ -783,7 +788,7 @@ export class BouquetScene {
     this.scene.add(this.starPoints);
     this.extraDisposables.push(starGeo, starMat);
 
-    const bokehCount = 48;
+    const bokehCount = this.isMobileDevice ? 18 : 48;
     const bokehPos = new Float32Array(bokehCount * 3);
     for (let i = 0; i < bokehCount; i++) {
       const ang = (i / bokehCount) * Math.PI * 2 + Math.random() * 0.3;
@@ -807,7 +812,7 @@ export class BouquetScene {
     this.scene.add(this.bokehPoints);
     this.extraDisposables.push(bokehGeo, bokehMat);
 
-    const count = 80;
+    const count = this.isMobileDevice ? 32 : 80;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -873,9 +878,10 @@ export class BouquetScene {
       ...this.blossomPetalMats
     );
 
-    for (let i = 0; i < 12; i++) {
+    const blossomCount = this.isMobileDevice ? 6 : 12;
+    for (let i = 0; i < blossomCount; i++) {
       const group = this.createMiniBlossomGroup(i);
-      const ang = (i / 12) * Math.PI * 2;
+      const ang = (i / blossomCount) * Math.PI * 2;
       const rad = 0.65 + Math.random() * 1.15;
       group.position.set(Math.cos(ang) * rad, 0.65 + Math.random() * 1.9, Math.sin(ang) * rad);
       this.scene.add(group);

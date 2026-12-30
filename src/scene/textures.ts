@@ -16,10 +16,13 @@ export interface PetalTextureOptions {
   rimColor?: string;
   stripeColor?: string;
   speckleColor?: string;
+  size?: number;
 }
 
+const petalTextureCache = new Map<string, THREE.CanvasTexture>();
+
 /**
- * Generates a realistic multi-tonal botanical petal texture with nectar throat,
+ * Generates (and caches) a multi-tonal botanical petal texture with nectar throat,
  * organic watercolor washes, branching veins, optional central flame, picotee rim,
  * and botanical freckles.
  */
@@ -39,7 +42,13 @@ export function createPetalAlbedoTexture(
         }
       : baseOrOpts;
 
-  const size = 512;
+  const size = opts.size ?? 512;
+  const cacheKey = `${size}|${opts.baseColor}|${opts.midColor}|${opts.tipColor}|${opts.rimColor ?? ''}|${opts.stripeColor ?? ''}|${opts.speckleColor ?? ''}`;
+  const cached = petalTextureCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -157,20 +166,23 @@ export function createPetalAlbedoTexture(
     ctx.restore();
   }
 
-  // 8. Fine velvety cellular micro-grain
-  const imgData = ctx.getImageData(0, 0, size, size);
-  const data = imgData.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const noise = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 9 - 4.5;
-    data[i] = Math.min(255, Math.max(0, data[i] + noise));
-    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
-    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
+  // 8. Fine velvety cellular micro-grain (skip heavy pixel loop on 256px mobile textures)
+  if (size >= 512) {
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const noise = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 9 - 4.5;
+      data[i] = Math.min(255, Math.max(0, data[i] + noise));
+      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
+      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
+    }
+    ctx.putImageData(imgData, 0, 0);
   }
-  ctx.putImageData(imgData, 0, 0);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
+  petalTextureCache.set(cacheKey, texture);
   return texture;
 }
 
@@ -353,6 +365,10 @@ export function createBotanicalTextures(): BotanicalTextures {
       leafBump.dispose();
       leafAlpha.dispose();
       glowSprite.dispose();
+      for (const tex of petalTextureCache.values()) {
+        tex.dispose();
+      }
+      petalTextureCache.clear();
     },
   };
 }

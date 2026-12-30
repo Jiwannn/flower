@@ -118,16 +118,14 @@ export function buildPeonyFlower(
     midColor: palette.mid,
     tipColor: palette.tip,
     rimColor: palette.rim,
+    size: lowDetail ? 256 : 512,
   });
-  disposables.push(petalTex);
 
   const makePetalMat = (tint: string): THREE.Material =>
     lowDetail
       ? new THREE.MeshStandardMaterial({
           color: new THREE.Color(tint),
           map: petalTex,
-          bumpMap: textures.petalBump,
-          bumpScale: 0.008,
           roughness: 0.48,
           side: THREE.DoubleSide,
         })
@@ -154,8 +152,6 @@ export function buildPeonyFlower(
   const leafMat = lowDetail
     ? new THREE.MeshStandardMaterial({
         map: textures.leafMap,
-        alphaMap: textures.leafAlpha,
-        alphaTest: 0.45,
         roughness: 0.45,
         side: THREE.DoubleSide,
       })
@@ -176,17 +172,18 @@ export function buildPeonyFlower(
     0.026 * scale,
     0.02 * scale,
     stemMat,
-    lowDetail ? 18 : 28,
-    lowDetail ? 7 : 9,
+    lowDetail ? 14 : 28,
+    lowDetail ? 6 : 9,
     !lowDetail
   );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
-  for (let l = 0; l < 2; l++) {
+  const leafCount = lowDetail ? 1 : 2;
+  for (let l = 0; l < leafCount; l++) {
     const t = 0.74 + l * 0.13;
     const pt = curve.getPointAt(t);
-    const leaf = createBotanicalLeafMesh(0.22 * scale, 0.13 * scale, leafMat, !lowDetail);
+    const leaf = createBotanicalLeafMesh(0.22 * scale, 0.13 * scale, leafMat, !lowDetail, lowDetail);
     leaf.position.copy(pt);
     leaf.rotation.order = 'YXZ';
     leaf.rotation.set(0.95, seed + l * 2.5, 0.25);
@@ -236,12 +233,18 @@ export function buildPeonyFlower(
   const petalRigs: PetalRig[] = [];
   const goldenAngle = 2.3999632;
 
-  const layers = [
-    { count: 9, radius: 0.045 * scale, y: 0.032 * scale, w: 0.115 * scale, h: 0.145 * scale, cup: 0.04 * scale, crinkle: 0.022 * scale, cP: 0.06, oP: 0.28 },
-    { count: 11, radius: 0.062 * scale, y: 0.026 * scale, w: 0.155 * scale, h: 0.175 * scale, cup: 0.052 * scale, crinkle: 0.026 * scale, cP: 0.12, oP: 0.54 },
-    { count: 10, radius: 0.078 * scale, y: 0.018 * scale, w: 0.2 * scale, h: 0.2 * scale, cup: 0.06 * scale, crinkle: 0.022 * scale, cP: 0.18, oP: 0.84 },
-    { count: 8, radius: 0.092 * scale, y: 0.01 * scale, w: 0.23 * scale, h: 0.215 * scale, cup: 0.052 * scale, crinkle: 0.016 * scale, cP: 0.24, oP: 1.12 },
-  ];
+  const layers = lowDetail
+    ? [
+        { count: 6, radius: 0.048 * scale, y: 0.03 * scale, w: 0.14 * scale, h: 0.155 * scale, cup: 0.044 * scale, crinkle: 0.02 * scale, cP: 0.08, oP: 0.34 },
+        { count: 8, radius: 0.07 * scale, y: 0.02 * scale, w: 0.2 * scale, h: 0.195 * scale, cup: 0.058 * scale, crinkle: 0.022 * scale, cP: 0.16, oP: 0.74 },
+        { count: 8, radius: 0.09 * scale, y: 0.01 * scale, w: 0.245 * scale, h: 0.215 * scale, cup: 0.052 * scale, crinkle: 0.016 * scale, cP: 0.24, oP: 1.1 },
+      ]
+    : [
+        { count: 9, radius: 0.045 * scale, y: 0.032 * scale, w: 0.115 * scale, h: 0.145 * scale, cup: 0.04 * scale, crinkle: 0.022 * scale, cP: 0.06, oP: 0.28 },
+        { count: 11, radius: 0.062 * scale, y: 0.026 * scale, w: 0.155 * scale, h: 0.175 * scale, cup: 0.052 * scale, crinkle: 0.026 * scale, cP: 0.12, oP: 0.54 },
+        { count: 10, radius: 0.078 * scale, y: 0.018 * scale, w: 0.2 * scale, h: 0.2 * scale, cup: 0.06 * scale, crinkle: 0.022 * scale, cP: 0.18, oP: 0.84 },
+        { count: 8, radius: 0.092 * scale, y: 0.01 * scale, w: 0.23 * scale, h: 0.215 * scale, cup: 0.052 * scale, crinkle: 0.016 * scale, cP: 0.24, oP: 1.12 },
+      ];
 
   let idx = 0;
   for (let l = 0; l < layers.length; l++) {

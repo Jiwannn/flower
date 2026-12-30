@@ -106,14 +106,12 @@ export function buildLilyFlower(
     rimColor: palette.rim,
     stripeColor: palette.stripe,
     speckleColor: palette.speckle,
+    size: lowDetail ? 256 : 512,
   });
-  disposables.push(tex);
 
   const tepalMat = lowDetail
     ? new THREE.MeshStandardMaterial({
         map: tex,
-        bumpMap: textures.petalBump,
-        bumpScale: 0.01,
         roughness: 0.36,
         side: THREE.DoubleSide,
       })
@@ -133,8 +131,6 @@ export function buildLilyFlower(
   const leafMat = lowDetail
     ? new THREE.MeshStandardMaterial({
         map: textures.leafMap,
-        alphaMap: textures.leafAlpha,
-        alphaTest: 0.45,
         roughness: 0.38,
         side: THREE.DoubleSide,
       })
@@ -157,17 +153,18 @@ export function buildLilyFlower(
     0.025 * scale,
     0.019 * scale,
     stemMat,
-    lowDetail ? 18 : 28,
-    lowDetail ? 7 : 9,
+    lowDetail ? 14 : 28,
+    lowDetail ? 6 : 9,
     !lowDetail
   );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
-  for (let l = 0; l < 3; l++) {
-    const t = 0.7 + l * 0.1;
+  const leafCount = lowDetail ? 2 : 3;
+  for (let l = 0; l < leafCount; l++) {
+    const t = 0.7 + l * 0.12;
     const pt = curve.getPointAt(t);
-    const leaf = createBotanicalLeafMesh(0.27 * scale, 0.08 * scale, leafMat, !lowDetail);
+    const leaf = createBotanicalLeafMesh(0.27 * scale, 0.08 * scale, leafMat, !lowDetail, lowDetail);
     leaf.position.copy(pt);
     leaf.rotation.order = 'YXZ';
     leaf.rotation.set(0.92, seed + l * 2.1, 0.12);

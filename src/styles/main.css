@@ -892,13 +892,17 @@ a.btn-gold {
 }
 
 @media (max-width: 768px) {
-  /* Disable costly full-screen backdrop blur over WebGL/camera on phones */
+  /* Disable costly full-screen backdrop blur & ambient blur over WebGL/camera on phones */
   .recorder-gate,
   .pill-btn,
   .flower-note-toast,
   .mood-switcher,
   .modal-backdrop {
     backdrop-filter: none;
+  }
+
+  .gate-ambient-glow {
+    display: none;
   }
 
   .recorder-gate {
@@ -931,10 +935,20 @@ a.btn-gold {
 
   .hud-header {
     align-items: center;
+    gap: 10px;
   }
 
   .hud-title {
-    font-size: 24px;
+    font-size: 22px;
+  }
+
+  .hud-actions {
+    gap: 6px;
+  }
+
+  .hud-actions .pill-btn {
+    padding: 7px 12px;
+    font-size: 12px;
   }
 
   .live-pip-bar {
@@ -943,7 +957,6 @@ a.btn-gold {
     right: 14px;
   }
 
-  #tour-btn,
   #flower-shower-btn,
   #toggle-audio-btn,
   .hud-footer {
