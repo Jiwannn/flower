@@ -75,8 +75,14 @@ export class ReactionRecorder {
     this.stopMediaTracks();
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const needsHttps =
+        window.location.protocol !== 'https:' &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1';
       this.callbacks.onStreamError(
-        'This browser does not support camera or microphone recording. You can still open your gift below.'
+        needsHttps
+          ? 'Camera & microphone require HTTPS (open the Vercel link, not a local HTTP IP).'
+          : 'This browser does not support camera or microphone recording.'
       );
       return false;
     }
@@ -117,12 +123,15 @@ export class ReactionRecorder {
   }
 
   public startRecording(customStream?: MediaStream, overrideMode?: RecordingMode): boolean {
-    if (customStream) {
-      return this.beginRecorder(customStream, overrideMode ?? 'video');
-    }
     if (!this.hasLiveStream() || !this.stream) {
       this.callbacks.onStreamError('Camera or microphone is not ready yet.');
       return false;
+    }
+
+    if (customStream) {
+      const ok = this.beginRecorder(customStream, overrideMode ?? this.mode);
+      if (ok) return true;
+      // Fallback to raw camera + mic stream if browser rejects composite canvas+audio MediaRecorder
     }
     return this.beginRecorder(this.stream, this.mode);
   }
@@ -204,7 +213,12 @@ export class ReactionRecorder {
     try {
       this.recorder.start(500);
     } catch {
-      this.recorder.start();
+      try {
+        this.recorder.start();
+      } catch {
+        this.recorder = null;
+        return false;
+      }
     }
 
     this.timerInterval = window.setInterval(() => {

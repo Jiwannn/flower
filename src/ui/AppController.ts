@@ -132,10 +132,11 @@ export class AppController {
 
     this.bouquetScene.setAfterRenderCallback((webglCanvas) => {
       if (!this.isActivelyRecording) return;
-      const activeVideoEl =
-        !this.hudPipVideo.classList.contains('is-hidden') && this.hudPipVideo.srcObject
-          ? this.hudPipVideo
-          : this.liveVideo;
+      const pipReady =
+        !this.hudPipVideo.classList.contains('is-hidden') &&
+        this.hudPipVideo.srcObject &&
+        this.hudPipVideo.readyState >= 2;
+      const activeVideoEl = pipReady ? this.hudPipVideo : this.liveVideo;
 
       this.composite.drawFrame(webglCanvas, {
         stage: this.compositeStage,
@@ -299,8 +300,26 @@ export class AppController {
   }
 
   private startRecording(): void {
+    if (!this.recorder.hasLiveStream()) {
+      this.recorderError.textContent = 'Allow camera & microphone access first before recording.';
+      this.recorderError.classList.remove('is-hidden');
+      return;
+    }
+
     this.recorderError.classList.add('is-hidden');
-    const compositeStream = this.composite.createStream(this.recorder.getStream());
+    const webglCanvas = this.sceneContainer.querySelector('canvas');
+    const compositeStream = this.composite.createStream(
+      this.recorder.getStream(),
+      webglCanvas,
+      {
+        stage: this.compositeStage,
+        mode: this.recorder.getMode(),
+        videoEl: this.liveVideo,
+        recipientName: ANNIVERSARY_CONFIG.recipientName,
+        giftLabel: ANNIVERSARY_CONFIG.giftLabel,
+        activeNote: this.activeNoteForComposite,
+      }
+    );
     const started = compositeStream
       ? this.recorder.startRecording(compositeStream, this.recorder.getMode())
       : this.recorder.startRecording();
@@ -332,14 +351,30 @@ export class AppController {
 
     let started = false;
     if (this.recorder.hasLiveStream() || (await this.recorder.initStream())) {
-      const compositeStream = this.composite.createStream(this.recorder.getStream());
+      const webglCanvas = this.sceneContainer.querySelector('canvas');
+      const compositeStream = this.composite.createStream(
+        this.recorder.getStream(),
+        webglCanvas,
+        {
+          stage: this.compositeStage,
+          mode: this.recorder.getMode(),
+          videoEl: this.liveVideo,
+          recipientName: ANNIVERSARY_CONFIG.recipientName,
+          giftLabel: ANNIVERSARY_CONFIG.giftLabel,
+          activeNote: this.activeNoteForComposite,
+        }
+      );
       started = compositeStream
         ? this.recorder.startRecording(compositeStream, this.recorder.getMode())
         : this.recorder.startRecording();
     } else {
-      const canvas = this.sceneContainer.querySelector('canvas');
-      if (canvas) {
-        started = this.recorder.startCanvasRecording(canvas);
+      window.alert(
+        'Camera and microphone permission is required to record your face or voice. Please allow it in your browser settings (and make sure the link is HTTPS).'
+      );
+      if (this.musicDeferredForRecording) {
+        this.musicDeferredForRecording = false;
+        void this.ambientAudio.start();
+        this.updateMusicButton(true);
       }
     }
 

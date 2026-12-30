@@ -32,9 +32,25 @@ export class CompositeRecorderStream {
     return typeof (this.canvas as HTMLCanvasElement & { captureStream?: unknown }).captureStream === 'function';
   }
 
-  public createStream(micAndCamStream: MediaStream | null): MediaStream | null {
+  public createStream(
+    micAndCamStream: MediaStream | null,
+    initialWebglCanvas?: HTMLCanvasElement | null,
+    initialState?: CompositeDrawState
+  ): MediaStream | null {
+    if (!micAndCamStream || micAndCamStream.getTracks().length === 0) {
+      return null;
+    }
+
     this.stop();
     this.syncCanvasSize();
+
+    if (initialWebglCanvas && initialState) {
+      this.lastDrawMs = 0;
+      this.drawFrame(initialWebglCanvas, initialState);
+    } else {
+      this.ctx.fillStyle = '#140c12';
+      this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
 
     const captureFn = (
       this.canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }
@@ -44,10 +60,8 @@ export class CompositeRecorderStream {
     }
 
     const stream = captureFn.call(this.canvas, 30);
-    if (micAndCamStream) {
-      for (const audioTrack of micAndCamStream.getAudioTracks()) {
-        stream.addTrack(audioTrack);
-      }
+    for (const audioTrack of micAndCamStream.getAudioTracks()) {
+      stream.addTrack(audioTrack);
     }
 
     this.compositeStream = stream;
