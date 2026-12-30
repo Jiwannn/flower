@@ -116,7 +116,10 @@ export class ReactionRecorder {
     }
   }
 
-  public startRecording(): boolean {
+  public startRecording(customStream?: MediaStream, overrideMode?: RecordingMode): boolean {
+    if (customStream) {
+      return this.beginRecorder(customStream, overrideMode ?? 'video');
+    }
     if (!this.hasLiveStream() || !this.stream) {
       this.callbacks.onStreamError('Camera or microphone is not ready yet.');
       return false;
@@ -147,7 +150,8 @@ export class ReactionRecorder {
     this.chunks = [];
     this.activeRecordMode = recordMode;
 
-    const mimeMode: 'video' | 'audio' = recordMode === 'audio' ? 'audio' : 'video';
+    const hasVideoTrack = targetStream.getVideoTracks().length > 0;
+    const mimeMode: 'video' | 'audio' = hasVideoTrack ? 'video' : 'audio';
     const mimeType = this.pickSupportedMimeType(mimeMode);
     const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
 
@@ -178,7 +182,7 @@ export class ReactionRecorder {
       const finalMime =
         this.recorder?.mimeType ||
         mimeType ||
-        (recordMode === 'audio' ? 'audio/webm' : 'video/webm');
+        (hasVideoTrack ? 'video/webm' : 'audio/webm');
       const blob = new Blob(this.chunks, { type: finalMime });
       const url = URL.createObjectURL(blob);
       const fileExtension = finalMime.includes('mp4') ? 'mp4' : 'webm';

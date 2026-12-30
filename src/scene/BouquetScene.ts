@@ -155,6 +155,7 @@ export class BouquetScene {
   private pointerDownPos = { x: 0, y: 0 };
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
+  private afterRenderCallback: ((canvas: HTMLCanvasElement) => void) | null = null;
 
   private readonly isMobileDevice: boolean;
 
@@ -270,6 +271,10 @@ export class BouquetScene {
 
     requestAnimationFrame(() => this.handleResize());
     this.startLoop();
+  }
+
+  public setAfterRenderCallback(cb: ((canvas: HTMLCanvasElement) => void) | null): void {
+    this.afterRenderCallback = cb;
   }
 
   public setMood(mood: LightingMood): void {
@@ -1017,6 +1022,9 @@ export class BouquetScene {
       }
 
       this.renderer.render(this.scene, this.camera);
+      if (this.afterRenderCallback) {
+        this.afterRenderCallback(this.renderer.domElement);
+      }
     };
 
     tick();

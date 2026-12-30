@@ -4,6 +4,10 @@ import {
   ReactionRecorder,
   type RecordedReaction,
 } from '../recorder/ReactionRecorder';
+import {
+  CompositeRecorderStream,
+  type CompositeStage,
+} from '../recorder/CompositeRecorder';
 import { BouquetScene, type LensPreset, type LightingMood } from '../scene/BouquetScene';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -101,11 +105,14 @@ export class AppController {
 
   private readonly ambientAudio = new AmbientAudioPlayer();
   private readonly recorder: ReactionRecorder;
+  private readonly composite = new CompositeRecorderStream();
   private readonly bouquetScene: BouquetScene;
 
   private noteHideTimer: number | null = null;
   private isActivelyRecording = false;
   private hasOpenedGift = false;
+  private compositeStage: CompositeStage = 'gate';
+  private activeNoteForComposite: { species: string; message: string } | null = null;
   private musicDeferredForRecording = false;
   private lensPreset: LensPreset = '50mm';
 
@@ -122,6 +129,23 @@ export class AppController {
       },
       (species, noteIndex) => this.showFlowerNote(species, noteIndex)
     );
+
+    this.bouquetScene.setAfterRenderCallback((webglCanvas) => {
+      if (!this.isActivelyRecording) return;
+      const activeVideoEl =
+        !this.hudPipVideo.classList.contains('is-hidden') && this.hudPipVideo.srcObject
+          ? this.hudPipVideo
+          : this.liveVideo;
+
+      this.composite.drawFrame(webglCanvas, {
+        stage: this.compositeStage,
+        mode: this.recorder.getMode(),
+        videoEl: activeVideoEl,
+        recipientName: ANNIVERSARY_CONFIG.recipientName,
+        giftLabel: ANNIVERSARY_CONFIG.giftLabel,
+        activeNote: this.activeNoteForComposite,
+      });
+    });
 
     this.recorder = new ReactionRecorder({
       onStreamReady: (stream, mode) => this.handleStreamReady(stream, mode),
@@ -276,7 +300,10 @@ export class AppController {
 
   private startRecording(): void {
     this.recorderError.classList.add('is-hidden');
-    const started = this.recorder.startRecording();
+    const compositeStream = this.composite.createStream(this.recorder.getStream());
+    const started = compositeStream
+      ? this.recorder.startRecording(compositeStream, this.recorder.getMode())
+      : this.recorder.startRecording();
     if (!started) return;
 
     this.isActivelyRecording = true;
@@ -305,9 +332,11 @@ export class AppController {
 
     let started = false;
     if (this.recorder.hasLiveStream() || (await this.recorder.initStream())) {
-      started = this.recorder.startRecording();
+      const compositeStream = this.composite.createStream(this.recorder.getStream());
+      started = compositeStream
+        ? this.recorder.startRecording(compositeStream, this.recorder.getMode())
+        : this.recorder.startRecording();
     } else {
-      // Fallback: record the 3D bouquet canvas directly if camera/mic is unavailable
       const canvas = this.sceneContainer.querySelector('canvas');
       if (canvas) {
         started = this.recorder.startCanvasRecording(canvas);
@@ -332,6 +361,7 @@ export class AppController {
 
   private handleRecordingFinished(recording: RecordedReaction): void {
     this.isActivelyRecording = false;
+    this.composite.stop();
     this.livePipBar.classList.add('is-hidden');
     this.hudPipVideo.srcObject = null;
     this.hudPipVideo.classList.add('is-hidden');
@@ -350,15 +380,10 @@ export class AppController {
       this.downloadRecLink.download = `surprise-reaction.${recording.fileExtension}`;
       this.downloadRecLink.textContent = 'Save';
 
-      if (recording.mode === 'video') {
-        this.liveVideo.classList.add('is-hidden');
-        this.playbackVideo.src = recording.url;
-        this.playbackVideo.classList.remove('is-hidden');
-      } else {
-        this.audioStatusLabel.textContent = `Recorded (${formatTimer(recording.durationSeconds)})`;
-        this.playbackAudio.src = recording.url;
-        this.playbackAudio.classList.remove('is-hidden');
-      }
+      this.liveVideo.classList.add('is-hidden');
+      this.audioVisualizer.classList.add('is-hidden');
+      this.playbackVideo.src = recording.url;
+      this.playbackVideo.classList.remove('is-hidden');
     }
 
     this.viewReactionBtn.classList.remove('is-hidden');
@@ -420,6 +445,7 @@ export class AppController {
     }
 
     this.recorderGate.classList.add('is-leaving');
+    this.compositeStage = 'curtain';
 
     this.unwrapCurtain.classList.remove('is-hidden');
     requestAnimationFrame(() => {
@@ -429,6 +455,7 @@ export class AppController {
     window.setTimeout(() => {
       this.recorderGate.classList.add('is-hidden');
       this.bouquetHud.classList.remove('is-hidden');
+      this.compositeStage = 'bouquet';
       this.bouquetScene.triggerBloom();
 
       requestAnimationFrame(() => {
@@ -449,7 +476,9 @@ export class AppController {
   private showFlowerNote(species: string, noteIndex: number): void {
     const notes = ANNIVERSARY_CONFIG.flowerNotes;
     const note = notes[noteIndex % notes.length];
-    this.flowerNoteSpecies.textContent = species || note.species;
+    const resolvedSpecies = species || note.species;
+    this.activeNoteForComposite = { species: resolvedSpecies, message: note.message };
+    this.flowerNoteSpecies.textContent = resolvedSpecies;
     this.flowerNoteText.textContent = `“${note.message}”`;
     this.flowerNoteToast.classList.remove('is-hidden');
 
@@ -458,6 +487,7 @@ export class AppController {
     }
     this.noteHideTimer = window.setTimeout(() => {
       this.flowerNoteToast.classList.add('is-hidden');
+      this.activeNoteForComposite = null;
     }, 7500);
   }
 
@@ -468,7 +498,7 @@ export class AppController {
     this.modalDownloadLink.href = rec.url;
     this.modalDownloadLink.download = `surprise-reaction.${rec.fileExtension}`;
 
-    if (rec.mode === 'audio') {
+    if (rec.mode === 'audio' && !rec.mimeType.startsWith('video/')) {
       this.modalPlaybackVideo.classList.add('is-hidden');
       this.modalPlaybackAudio.src = rec.url;
       this.modalPlaybackAudio.classList.remove('is-hidden');
@@ -508,6 +538,7 @@ export class AppController {
       window.clearTimeout(this.noteHideTimer);
       this.noteHideTimer = null;
     }
+    this.composite.stop();
     this.recorder.dispose();
     this.ambientAudio.dispose();
     this.bouquetScene.dispose();
