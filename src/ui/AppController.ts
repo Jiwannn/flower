@@ -92,7 +92,6 @@ export class AppController {
 
   private readonly letterModal = byId<HTMLDivElement>('letter-modal');
   private readonly closeLetterBtn = byId<HTMLButtonElement>('close-letter-btn');
-  private readonly letterDate = byId<HTMLParagraphElement>('letter-date');
   private readonly letterHeading = byId<HTMLHeadingElement>('letter-heading');
   private readonly letterBody = byId<HTMLDivElement>('letter-body');
   private readonly letterSignature = byId<HTMLParagraphElement>('letter-signature');
@@ -181,7 +180,6 @@ export class AppController {
     this.hudDate.textContent = cfg.giftDateLabel;
     this.hudHeadline.textContent = cfg.headline;
 
-    this.letterDate.textContent = cfg.giftLabel;
     this.letterHeading.textContent = cfg.letterSalutation;
     this.letterBody.innerHTML = '';
     for (const para of cfg.letterParagraphs) {

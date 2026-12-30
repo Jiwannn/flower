@@ -813,15 +813,6 @@ a.btn-gold {
   opacity: 1;
 }
 
-.letter-date {
-  margin: 0 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #9e6b6b;
-  font-weight: 600;
-}
-
 .letter-heading {
   margin: 0 0 18px;
   font-family: var(--font-serif);
