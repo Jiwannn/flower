@@ -684,11 +684,11 @@ export class BouquetScene {
       { kind: 'rose', key: 'crimson' },
     ];
 
-    const activeHeroSpecs = this.isMobileDevice ? heroSpecs.slice(0, 12) : heroSpecs;
     const lowDetail = this.isMobileDevice;
 
-    activeHeroSpecs.forEach((spec, idx) => {
-      const t = idx / (activeHeroSpecs.length - 1);
+    // Render all 26 hero blooms on both mobile and PC (InstancedMesh batches keep draw calls low)
+    heroSpecs.forEach((spec, idx) => {
+      const t = idx / (heroSpecs.length - 1);
       const radialNorm = Math.sqrt(t);
       const angle = idx * goldenAngle;
 
@@ -741,8 +741,8 @@ export class BouquetScene {
       this.scene.add(flower.root);
     });
 
-    const fillerCount = this.isMobileDevice ? 6 : 18;
-    for (let f = 0; f < fillerCount; f++) {
+    // Render all 18 filler stems (eucalyptus, baby's breath, lavender) on both mobile and PC
+    for (let f = 0; f < 18; f++) {
       const ang = f * goldenAngle + 0.6;
       const kind = f % 3;
       const radius = kind === 0 ? 0.68 + (f % 3) * 0.08 : kind === 1 ? 0.46 + (f % 3) * 0.1 : 0.56 + (f % 2) * 0.12;

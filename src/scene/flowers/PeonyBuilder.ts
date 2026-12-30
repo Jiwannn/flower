@@ -4,7 +4,6 @@ import {
   createBotanicalLeafMesh,
   createCurvedStem,
   type AnimatedFlower,
-  type PetalRig,
 } from './types';
 
 export interface PeonyPalette {
@@ -229,8 +228,20 @@ export function buildPeonyFlower(
   antherInstanced.instanceMatrix.needsUpdate = true;
   head.add(antherInstanced);
 
-  // Lush bowl of cupped ruffled petals (inner petals cup upward, outer guard petals open wide)
-  const petalRigs: PetalRig[] = [];
+  // Lush bowl of cupped ruffled petals batched via InstancedMesh per layer
+  interface InstancedLayerBatch {
+    mesh: THREE.InstancedMesh;
+    items: Array<{
+      anchor: THREE.Object3D;
+      pivot: THREE.Object3D;
+      petal: THREE.Object3D;
+      closedPitch: number;
+      openPitch: number;
+      closedScale: number;
+      openScale: number;
+    }>;
+  }
+  const layerBatches: InstancedLayerBatch[] = [];
   const goldenAngle = 2.3999632;
 
   const layers = lowDetail
@@ -259,27 +270,33 @@ export function buildPeonyFlower(
     );
     disposables.push(geo);
 
+    const layerMat = l <= 1 ? innerMat : outerMat;
+    const instancedMesh = new THREE.InstancedMesh(geo, layerMat, layer.count);
+    instancedMesh.castShadow = false;
+    instancedMesh.receiveShadow = true;
+    head.add(instancedMesh);
+
+    const batch: InstancedLayerBatch = { mesh: instancedMesh, items: [] };
+
     for (let p = 0; p < layer.count; p++) {
       const ang = (p / layer.count) * Math.PI * 2 + l * goldenAngle + seed;
-      const anchor = new THREE.Group();
+      const anchor = new THREE.Object3D();
       anchor.rotation.y = ang;
       anchor.position.y = layer.y;
 
-      const pivot = new THREE.Group();
+      const pivot = new THREE.Object3D();
       pivot.position.z = layer.radius;
       pivot.rotation.y = 0.08;
       anchor.add(pivot);
 
-      const layerMat = l <= 1 ? innerMat : outerMat;
-      const mesh = new THREE.Mesh(geo, layerMat);
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.rotation.z = Math.sin(idx * 2.7 + seed) * 0.1;
-      pivot.add(mesh);
+      const petal = new THREE.Object3D();
+      petal.rotation.z = Math.sin(idx * 2.7 + seed) * 0.1;
+      pivot.add(petal);
 
-      head.add(anchor);
-      petalRigs.push({
+      batch.items.push({
+        anchor,
         pivot,
+        petal,
         closedPitch: layer.cP,
         openPitch: layer.oP + Math.sin(idx * 1.4) * 0.05,
         closedScale: 0.72,
@@ -287,6 +304,7 @@ export function buildPeonyFlower(
       });
       idx++;
     }
+    layerBatches.push(batch);
   }
 
   const baseRotation = head.rotation.clone();
@@ -294,9 +312,15 @@ export function buildPeonyFlower(
   const setBloom = (progress: number) => {
     const clamped = THREE.MathUtils.clamp(progress, 0, 1);
     const eased = THREE.MathUtils.smootherstep(clamped, 0, 1);
-    for (const rig of petalRigs) {
-      rig.pivot.rotation.x = THREE.MathUtils.lerp(rig.closedPitch, rig.openPitch, eased);
-      rig.pivot.scale.setScalar(THREE.MathUtils.lerp(rig.closedScale, rig.openScale, eased));
+    for (const batch of layerBatches) {
+      for (let i = 0; i < batch.items.length; i++) {
+        const item = batch.items[i];
+        item.pivot.rotation.x = THREE.MathUtils.lerp(item.closedPitch, item.openPitch, eased);
+        item.pivot.scale.setScalar(THREE.MathUtils.lerp(item.closedScale, item.openScale, eased));
+        item.anchor.updateMatrixWorld(true);
+        batch.mesh.setMatrixAt(i, item.petal.matrixWorld);
+      }
+      batch.mesh.instanceMatrix.needsUpdate = true;
     }
   };
 

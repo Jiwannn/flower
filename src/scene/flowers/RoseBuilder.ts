@@ -4,7 +4,6 @@ import {
   createBotanicalLeafMesh,
   createCurvedStem,
   type AnimatedFlower,
-  type PetalRig,
 } from './types';
 
 export interface RosePalette {
@@ -297,16 +296,22 @@ export function buildRealisticRose(
   head.add(new THREE.Mesh(recepGeo, stemMat));
 
   const sepalGeo = createRosePetalGeometry(0.065 * scale, 0.16 * scale, 0.025 * scale, 0.055 * scale, seed, true);
+  const sepalInstanced = new THREE.InstancedMesh(sepalGeo, stemMat, 5);
   disposables.push(sepalGeo);
-  for (let s = 0; s < 5; s++) {
-    const sepalAnchor = new THREE.Group();
-    sepalAnchor.rotation.y = (s / 5) * Math.PI * 2 + seed;
-    sepalAnchor.position.set(0, 0.012 * scale, 0);
-    const sepal = new THREE.Mesh(sepalGeo, stemMat);
-    sepal.position.z = 0.036 * scale;
-    sepal.rotation.x = 1.48; // flare outward & slightly downward (+Z)
-    sepalAnchor.add(sepal);
-    head.add(sepalAnchor);
+  {
+    const anchorObj = new THREE.Object3D();
+    const sepalObj = new THREE.Object3D();
+    anchorObj.add(sepalObj);
+    for (let s = 0; s < 5; s++) {
+      anchorObj.rotation.y = (s / 5) * Math.PI * 2 + seed;
+      anchorObj.position.set(0, 0.012 * scale, 0);
+      sepalObj.position.set(0, 0, 0.036 * scale);
+      sepalObj.rotation.set(1.48, 0, 0);
+      anchorObj.updateMatrixWorld(true);
+      sepalInstanced.setMatrixAt(s, sepalObj.matrixWorld);
+    }
+    sepalInstanced.instanceMatrix.needsUpdate = true;
+    head.add(sepalInstanced);
   }
 
   // Tightly spiraled central rosebud cone (gives roses their unmistakable spiral heart)
@@ -315,8 +320,20 @@ export function buildRealisticRose(
   disposables.push(budConeGeo);
   head.add(new THREE.Mesh(budConeGeo, innerMat));
 
-  // 5 concentric whorls of petals following golden-angle phyllotaxis
-  const petalRigs: PetalRig[] = [];
+  // Concentric whorls of petals batched via InstancedMesh per whorl
+  interface InstancedWhorlBatch {
+    mesh: THREE.InstancedMesh;
+    items: Array<{
+      anchor: THREE.Object3D;
+      pivot: THREE.Object3D;
+      petal: THREE.Object3D;
+      closedPitch: number;
+      openPitch: number;
+      closedScale: number;
+      openScale: number;
+    }>;
+  }
+  const whorlBatches: InstancedWhorlBatch[] = [];
   const goldenAngle = 2.3999632;
 
   const whorls = lowDetail
@@ -434,24 +451,28 @@ export function buildRealisticRose(
     );
     disposables.push(sharedGeo);
 
+    const whorlMat = w <= 1 ? innerMat : w === 2 ? midMat : outerMat;
+    const instancedMesh = new THREE.InstancedMesh(sharedGeo, whorlMat, whorl.count);
+    instancedMesh.castShadow = false;
+    instancedMesh.receiveShadow = true;
+    head.add(instancedMesh);
+
+    const batch: InstancedWhorlBatch = { mesh: instancedMesh, items: [] };
+
     for (let p = 0; p < whorl.count; p++) {
       const azimuth = (p / whorl.count) * Math.PI * 2 + w * goldenAngle + seed;
-      const anchor = new THREE.Group();
+      const anchor = new THREE.Object3D();
       anchor.rotation.y = azimuth;
       anchor.position.y = whorl.yOffset;
 
-      const pivot = new THREE.Group();
+      const pivot = new THREE.Object3D();
       pivot.position.z = whorl.radius;
-      // Rotate slightly around Y for overlapping rose-spiral shingle effect
       pivot.rotation.y = whorl.spiralTilt;
       anchor.add(pivot);
 
-      const whorlMat = w <= 1 ? innerMat : w === 2 ? midMat : outerMat;
-      const petalMesh = new THREE.Mesh(sharedGeo, whorlMat);
-      petalMesh.castShadow = false;
-      petalMesh.receiveShadow = true;
-      petalMesh.rotation.z = Math.sin(idx * 3.1 + seed) * 0.05;
-      pivot.add(petalMesh);
+      const petal = new THREE.Object3D();
+      petal.rotation.z = Math.sin(idx * 3.1 + seed) * 0.05;
+      pivot.add(petal);
 
       if (dewGeo && dewMat && w >= 2 && p % 2 === 0) {
         const drop = new THREE.Mesh(dewGeo, dewMat);
@@ -461,12 +482,21 @@ export function buildRealisticRose(
           whorl.cup * 0.38
         );
         drop.scale.set(1, 1.15, 0.7);
-        pivot.add(drop);
+        const dropHolder = new THREE.Group();
+        dropHolder.rotation.y = azimuth;
+        dropHolder.position.y = whorl.yOffset;
+        const dropPivot = new THREE.Group();
+        dropPivot.position.z = whorl.radius;
+        dropPivot.rotation.set(whorl.openPitch, whorl.spiralTilt, 0);
+        dropPivot.add(drop);
+        dropHolder.add(dropPivot);
+        head.add(dropHolder);
       }
 
-      head.add(anchor);
-      petalRigs.push({
+      batch.items.push({
+        anchor,
         pivot,
+        petal,
         closedPitch: whorl.closedPitch,
         openPitch: whorl.openPitch + Math.sin(idx * 1.9) * 0.04,
         closedScale: 0.76,
@@ -474,6 +504,7 @@ export function buildRealisticRose(
       });
       idx++;
     }
+    whorlBatches.push(batch);
   }
 
   const baseRotation = head.rotation.clone();
@@ -481,12 +512,15 @@ export function buildRealisticRose(
   const setBloom = (progress: number) => {
     const clamped = THREE.MathUtils.clamp(progress, 0, 1);
     const eased = THREE.MathUtils.smootherstep(clamped, 0, 1);
-    for (let i = 0; i < petalRigs.length; i++) {
-      const rig = petalRigs[i];
-      // Positive X rotation tilts petals OUTWARD (+Z) into a blooming rose
-      rig.pivot.rotation.x = THREE.MathUtils.lerp(rig.closedPitch, rig.openPitch, eased);
-      const s = THREE.MathUtils.lerp(rig.closedScale, rig.openScale, eased);
-      rig.pivot.scale.setScalar(s);
+    for (const batch of whorlBatches) {
+      for (let i = 0; i < batch.items.length; i++) {
+        const item = batch.items[i];
+        item.pivot.rotation.x = THREE.MathUtils.lerp(item.closedPitch, item.openPitch, eased);
+        item.pivot.scale.setScalar(THREE.MathUtils.lerp(item.closedScale, item.openScale, eased));
+        item.anchor.updateMatrixWorld(true);
+        batch.mesh.setMatrixAt(i, item.petal.matrixWorld);
+      }
+      batch.mesh.instanceMatrix.needsUpdate = true;
     }
   };
 
