@@ -106,7 +106,8 @@ export function buildLilyFlower(
     rimColor: palette.rim,
     stripeColor: palette.stripe,
     speckleColor: palette.speckle,
-    size: lowDetail ? 256 : 512,
+    size: 512,
+    skipGrain: lowDetail,
   });
 
   const tepalMat = lowDetail

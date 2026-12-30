@@ -17,6 +17,7 @@ export interface PetalTextureOptions {
   stripeColor?: string;
   speckleColor?: string;
   size?: number;
+  skipGrain?: boolean;
 }
 
 const petalTextureCache = new Map<string, THREE.CanvasTexture>();
@@ -166,8 +167,8 @@ export function createPetalAlbedoTexture(
     ctx.restore();
   }
 
-  // 8. Fine velvety cellular micro-grain (skip heavy pixel loop on 256px mobile textures)
-  if (size >= 512) {
+  // 8. Fine velvety cellular micro-grain (optional so mobile startup stays instant)
+  if (size >= 512 && !opts.skipGrain) {
     const imgData = ctx.getImageData(0, 0, size, size);
     const data = imgData.data;
     for (let i = 0; i < data.length; i += 4) {
@@ -181,6 +182,7 @@ export function createPetalAlbedoTexture(
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   petalTextureCache.set(cacheKey, texture);
   return texture;

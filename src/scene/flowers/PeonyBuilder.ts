@@ -117,7 +117,8 @@ export function buildPeonyFlower(
     midColor: palette.mid,
     tipColor: palette.tip,
     rimColor: palette.rim,
-    size: lowDetail ? 256 : 512,
+    size: 512,
+    skipGrain: lowDetail,
   });
 
   const makePetalMat = (tint: string): THREE.Material =>

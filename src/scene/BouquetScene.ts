@@ -173,11 +173,11 @@ export class BouquetScene {
       width <= 768;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isMobileDevice,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, this.isMobileDevice ? 1.15 : 1.5)
+      Math.min(window.devicePixelRatio, this.isMobileDevice ? 1.75 : 2)
     );
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -201,7 +201,7 @@ export class BouquetScene {
     this.camera = new THREE.PerspectiveCamera(36, aspect, 0.1, 60);
     this.camera.filmGauge = 35;
     this.camera.setFocalLength(this.targetFocalLength);
-    this.camera.position.set(0.25, isPortraitMobile ? 2.45 : 2.38, isPortraitMobile ? 6.4 : 5.4);
+    this.camera.position.set(0.25, isPortraitMobile ? 2.28 : 2.38, isPortraitMobile ? 5.55 : 5.4);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 1.22, 0);
@@ -308,9 +308,9 @@ export class BouquetScene {
     const startAzimuth = 0.08;
     const endAzimuth = 1.12; // ~64 deg side profile view
     const startRadius = 0.25;
-    const endRadius = isPortraitMobile ? 6.4 : 5.4;
-    const startHeight = isPortraitMobile ? 6.8 : 6.1;
-    const endHeight = isPortraitMobile ? 2.45 : 2.38;
+    const endRadius = isPortraitMobile ? 5.55 : 5.4;
+    const startHeight = isPortraitMobile ? 6.3 : 6.1;
+    const endHeight = isPortraitMobile ? 2.28 : 2.38;
 
     const az = THREE.MathUtils.lerp(startAzimuth, endAzimuth, e);
     const r = THREE.MathUtils.lerp(startRadius, endRadius, Math.pow(e, 0.82));
