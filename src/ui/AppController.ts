@@ -479,13 +479,11 @@ export class AppController {
       this.updateMusicButton(true);
     }
 
-    this.recorderGate.classList.add('is-leaving');
-    this.compositeStage = 'curtain';
-
+    // Show solid opaque curtain immediately behind the gate so flowers never peek through
     this.unwrapCurtain.classList.remove('is-hidden');
-    requestAnimationFrame(() => {
-      this.unwrapCurtain.classList.add('is-visible');
-    });
+    this.unwrapCurtain.classList.add('is-visible');
+    this.compositeStage = 'curtain';
+    this.recorderGate.classList.add('is-leaving');
 
     window.setTimeout(() => {
       this.recorderGate.classList.add('is-hidden');
