@@ -36,7 +36,7 @@ export const ANNIVERSARY_CONFIG: AnniversaryConfig = {
     'Gugma ko kanimo labaw pa sa bisan unsang pulong nga akong masulti.',
     'Karon ug sa tanang panahon, ikaw ra gihapon ang akong pilion.',
   ],
-  letterClosing: 'Kanunay nagmahal,',
+  letterClosing: 'ako rani si octavio mapagmahal,',
   flowerNotes: [
     {
       species: 'Eternal Heart Rose',
