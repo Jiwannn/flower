@@ -30,7 +30,11 @@ export const ANNIVERSARY_CONFIG: AnniversaryConfig = {
   letterSalutation: 'My loves,',
   letterParagraphs: [
     'Salamat sa tanang katawa, kalipay, ug gugma nga imong gihatag kanako matag adlaw.',
-    'Ang tinuod nga buwak malaya ra, maong naghimo ko ani nga dili gyud malawos—sama sa akong gugma kanimo. Bisan unsang adlawa, ikaw ra gihapon akong pilion.',
+    'Ang tinuod nga buwak malaya ra, maong naghimo ko ani nga para dili gyud malaya sama sa akong gugma kanimo. Bisan unsang adlawa, ikaw ra gihapon akong pilion.',
+    'Salamat sa imong pag-uban kanako sa tanang panahon, sa kalipay ug kasakit. Ikaw ang akong kalipay, akong kalinaw, ug akong paboritong dapit.',
+    'Bisan asa pa man ta dad-on sa kinabuhi, gusto ko nga ikaw ra gihapon ang akong kauban.',
+    'Gugma ko kanimo labaw pa sa bisan unsang pulong nga akong masulti.',
+    'Karon ug sa tanang panahon, ikaw ra gihapon ang akong pilion.',
   ],
   letterClosing: 'Kanunay nagmahal,',
   flowerNotes: [
