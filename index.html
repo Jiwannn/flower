@@ -158,6 +158,21 @@
         </div>
       </div>
 
+      <!-- Floating Live Reaction PiP / Stop Pill (stays above curtain & bouquet so camera never pauses) -->
+      <div id="live-pip-bar" class="live-pip-bar is-hidden" aria-live="polite">
+        <video
+          id="hud-pip-video"
+          class="hud-pip-video is-mirrored is-hidden"
+          autoplay
+          muted
+          playsinline
+        ></video>
+        <button type="button" id="hud-rec-pill" class="pill-btn pill-btn-rec">
+          <span class="rec-dot"></span>
+          <span id="hud-rec-label">00:00 · Stop</span>
+        </button>
+      </div>
+
       <!-- Stage 3: 3D Bouquet HUD -->
       <main id="bouquet-hud" class="bouquet-hud is-hidden">
         <header class="hud-header">
@@ -166,9 +181,8 @@
             <h1 class="hud-title" id="hud-headline"></h1>
           </div>
           <div class="hud-actions">
-            <button type="button" id="hud-rec-pill" class="pill-btn pill-btn-rec is-hidden">
-              <span class="rec-dot"></span>
-              <span id="hud-rec-label">Recording… Stop</span>
+            <button type="button" id="hud-record-btn" class="pill-btn">
+              Record
             </button>
             <button type="button" id="tour-btn" class="pill-btn pill-btn-accent">
               Tour

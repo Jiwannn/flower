@@ -58,10 +58,11 @@ export const LILY_PALETTES: Record<string, LilyPalette> = {
 function createLilyTepalGeometry(
   width: number,
   length: number,
-  archBack: number
+  archBack: number,
+  lowDetail = false
 ): THREE.BufferGeometry {
-  const segX = 10;
-  const segY = 16;
+  const segX = lowDetail ? 6 : 9;
+  const segY = lowDetail ? 10 : 14;
   const geo = new THREE.PlaneGeometry(width, length, segX, segY);
   geo.translate(0, length * 0.5, 0);
 
@@ -92,7 +93,8 @@ export function buildLilyFlower(
   stemPoints: THREE.Vector3[],
   scale: number,
   noteIndex: number,
-  seed: number
+  seed: number,
+  lowDetail = false
 ): AnimatedFlower {
   const disposables: Array<{ dispose: () => void }> = [];
   const root = new THREE.Group();
@@ -107,41 +109,65 @@ export function buildLilyFlower(
   });
   disposables.push(tex);
 
-  const tepalMat = new THREE.MeshPhysicalMaterial({
-    map: tex,
-    bumpMap: textures.petalBump,
-    bumpScale: 0.01,
-    roughness: 0.36,
-    sheen: 0.75,
-    sheenColor: new THREE.Color(palette.sheen),
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.38,
-    side: THREE.DoubleSide,
-  });
+  const tepalMat = lowDetail
+    ? new THREE.MeshStandardMaterial({
+        map: tex,
+        bumpMap: textures.petalBump,
+        bumpScale: 0.01,
+        roughness: 0.36,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: tex,
+        bumpMap: textures.petalBump,
+        bumpScale: 0.01,
+        roughness: 0.36,
+        sheen: 0.75,
+        sheenColor: new THREE.Color(palette.sheen),
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.38,
+        side: THREE.DoubleSide,
+      });
 
   const stemMat = new THREE.MeshStandardMaterial({ color: '#396131', roughness: 0.55 });
-  const leafMat = new THREE.MeshPhysicalMaterial({
-    map: textures.leafMap,
-    bumpMap: textures.leafBump,
-    bumpScale: 0.01,
-    alphaMap: textures.leafAlpha,
-    alphaTest: 0.45,
-    roughness: 0.34,
-    clearcoat: 0.28,
-    side: THREE.DoubleSide,
-  });
+  const leafMat = lowDetail
+    ? new THREE.MeshStandardMaterial({
+        map: textures.leafMap,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.38,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: textures.leafMap,
+        bumpMap: textures.leafBump,
+        bumpScale: 0.01,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.34,
+        clearcoat: 0.28,
+        side: THREE.DoubleSide,
+      });
   const filamentMat = new THREE.MeshStandardMaterial({ color: '#e6edd0', roughness: 0.45 });
   const antherMat = new THREE.MeshStandardMaterial({ color: '#a84414', roughness: 0.68 });
   disposables.push(tepalMat, stemMat, leafMat, filamentMat, antherMat);
 
-  const { mesh: stemMesh, curve } = createCurvedStem(stemPoints, 0.025 * scale, 0.019 * scale, stemMat);
+  const { mesh: stemMesh, curve } = createCurvedStem(
+    stemPoints,
+    0.025 * scale,
+    0.019 * scale,
+    stemMat,
+    lowDetail ? 18 : 28,
+    lowDetail ? 7 : 9,
+    !lowDetail
+  );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
   for (let l = 0; l < 3; l++) {
     const t = 0.7 + l * 0.1;
     const pt = curve.getPointAt(t);
-    const leaf = createBotanicalLeafMesh(0.27 * scale, 0.08 * scale, leafMat);
+    const leaf = createBotanicalLeafMesh(0.27 * scale, 0.08 * scale, leafMat, !lowDetail);
     leaf.position.copy(pt);
     leaf.rotation.order = 'YXZ';
     leaf.rotation.set(0.92, seed + l * 2.1, 0.12);
@@ -189,8 +215,8 @@ export function buildLilyFlower(
   }
 
   // 6-pointed star lily tepals (3 wider inner + 3 slightly narrower outer) opening OUTWARD (+Z)
-  const innerGeo = createLilyTepalGeometry(0.155 * scale, 0.34 * scale, 0.11 * scale);
-  const outerGeo = createLilyTepalGeometry(0.132 * scale, 0.33 * scale, 0.125 * scale);
+  const innerGeo = createLilyTepalGeometry(0.155 * scale, 0.34 * scale, 0.11 * scale, lowDetail);
+  const outerGeo = createLilyTepalGeometry(0.132 * scale, 0.33 * scale, 0.125 * scale, lowDetail);
   disposables.push(innerGeo, outerGeo);
 
   const petalRigs: PetalRig[] = [];

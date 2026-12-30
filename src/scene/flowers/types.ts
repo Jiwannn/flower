@@ -33,10 +33,11 @@ export interface PetalRig {
 export function createBotanicalLeafMesh(
   length: number,
   width: number,
-  material: THREE.Material
+  material: THREE.Material,
+  castShadow = true
 ): THREE.Mesh {
-  const segX = 6;
-  const segY = 10;
+  const segX = 4;
+  const segY = 7;
   const geo = new THREE.PlaneGeometry(width, length, segX, segY);
   // Shift so base is at y=0 and tip at y=length
   geo.translate(0, length * 0.5, 0);
@@ -56,8 +57,8 @@ export function createBotanicalLeafMesh(
   geo.computeVertexNormals();
 
   const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = castShadow;
   return mesh;
 }
 
@@ -68,11 +69,12 @@ export function createCurvedStem(
   points: THREE.Vector3[],
   radiusBottom: number,
   radiusTop: number,
-  material: THREE.Material
+  material: THREE.Material,
+  tubularSegments = 26,
+  radialSegments = 8,
+  castShadow = true
 ): { mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3 } {
   const curve = new THREE.CatmullRomCurve3(points);
-  const tubularSegments = 36;
-  const radialSegments = 10;
   const geo = new THREE.TubeGeometry(curve, tubularSegments, radiusBottom, radialSegments, false);
 
   // Taper stem gently from base to neck
@@ -98,7 +100,7 @@ export function createCurvedStem(
   geo.computeVertexNormals();
 
   const mesh = new THREE.Mesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = castShadow;
   return { mesh, curve };
 }

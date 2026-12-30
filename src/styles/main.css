@@ -617,8 +617,33 @@ a.btn-gold {
   align-items: center;
   gap: 7px;
   border-color: rgba(255, 110, 134, 0.55);
-  background: rgba(145, 28, 54, 0.65);
+  background: rgba(145, 28, 54, 0.78);
   color: #ffe2e8;
+}
+
+.live-pip-bar {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: 20px;
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-pip-video {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(255, 130, 152, 0.75);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  background: #140c12;
+}
+
+.hud-pip-video.is-mirrored {
+  transform: scaleX(-1);
 }
 
 .pill-btn-accent {
@@ -867,6 +892,15 @@ a.btn-gold {
 }
 
 @media (max-width: 768px) {
+  /* Disable costly full-screen backdrop blur over WebGL/camera on phones */
+  .recorder-gate,
+  .pill-btn,
+  .flower-note-toast,
+  .mood-switcher,
+  .modal-backdrop {
+    backdrop-filter: none;
+  }
+
   .recorder-gate {
     align-items: flex-start;
     padding: max(28px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
@@ -901,6 +935,12 @@ a.btn-gold {
 
   .hud-title {
     font-size: 24px;
+  }
+
+  .live-pip-bar {
+    top: auto;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    right: 14px;
   }
 
   #tour-btn,

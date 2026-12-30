@@ -156,6 +156,8 @@ export class BouquetScene {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
 
+  private readonly isMobileDevice: boolean;
+
   constructor(
     private readonly container: HTMLElement,
     private readonly noteCount: number,
@@ -164,16 +166,22 @@ export class BouquetScene {
   ) {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    this.isMobileDevice =
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches) ||
+      width <= 768;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, this.isMobileDevice ? 1.25 : 1.5)
+    );
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.isMobileDevice;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
@@ -219,7 +227,7 @@ export class BouquetScene {
       MOOD_PRESETS.golden.keyIntensity
     );
     this.keyLight.position.set(2.8, 4.6, 2.9);
-    this.keyLight.castShadow = true;
+    this.keyLight.castShadow = !this.isMobileDevice;
     const shadowSize = 1024;
     this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.keyLight.shadow.camera.near = 0.5;
@@ -666,8 +674,11 @@ export class BouquetScene {
       { kind: 'rose', key: 'crimson' },
     ];
 
-    heroSpecs.forEach((spec, idx) => {
-      const t = idx / (heroSpecs.length - 1);
+    const activeHeroSpecs = this.isMobileDevice ? heroSpecs.slice(0, 18) : heroSpecs;
+    const lowDetail = this.isMobileDevice;
+
+    activeHeroSpecs.forEach((spec, idx) => {
+      const t = idx / (activeHeroSpecs.length - 1);
       const radialNorm = Math.sqrt(t);
       const angle = idx * goldenAngle;
 
@@ -690,7 +701,8 @@ export class BouquetScene {
           stemPoints,
           scale,
           noteIndex,
-          idx + 1
+          idx + 1,
+          lowDetail
         );
       } else if (spec.kind === 'peony') {
         flower = buildPeonyFlower(
@@ -699,7 +711,8 @@ export class BouquetScene {
           stemPoints,
           scale * 0.96,
           noteIndex,
-          idx + 1
+          idx + 1,
+          lowDetail
         );
       } else {
         flower = buildLilyFlower(
@@ -708,7 +721,8 @@ export class BouquetScene {
           stemPoints,
           scale * 0.9,
           noteIndex,
-          idx + 1
+          idx + 1,
+          lowDetail
         );
       }
 
@@ -717,7 +731,8 @@ export class BouquetScene {
       this.scene.add(flower.root);
     });
 
-    for (let f = 0; f < 18; f++) {
+    const fillerCount = this.isMobileDevice ? 12 : 18;
+    for (let f = 0; f < fillerCount; f++) {
       const ang = f * goldenAngle + 0.6;
       const kind = f % 3;
       const radius = kind === 0 ? 0.68 + (f % 3) * 0.08 : kind === 1 ? 0.46 + (f % 3) * 0.1 : 0.56 + (f % 2) * 0.12;
@@ -727,10 +742,10 @@ export class BouquetScene {
 
       const filler =
         kind === 0
-          ? buildEucalyptusStem(stemPoints, 1.05, f + 30)
+          ? buildEucalyptusStem(stemPoints, 1.05, f + 30, lowDetail)
           : kind === 1
-          ? buildBabysBreathSpray(stemPoints, 1.1, f + 50)
-          : buildLavenderStem(stemPoints, 1.08, f + 80);
+          ? buildBabysBreathSpray(stemPoints, 1.1, f + 50, lowDetail)
+          : buildLavenderStem(stemPoints, 1.08, f + 80, lowDetail);
 
       this.flowers.push(filler);
       this.scene.add(filler.root);

@@ -70,10 +70,11 @@ function createPeonyPetalGeometry(
   height: number,
   cupDepth: number,
   crinkleAmp: number,
-  seed: number
+  seed: number,
+  lowDetail = false
 ): THREE.BufferGeometry {
-  const segX = 12;
-  const segY = 12;
+  const segX = lowDetail ? 7 : 9;
+  const segY = lowDetail ? 7 : 10;
   const geo = new THREE.PlaneGeometry(width, height, segX, segY);
   geo.translate(0, height * 0.5, 0);
 
@@ -106,7 +107,8 @@ export function buildPeonyFlower(
   stemPoints: THREE.Vector3[],
   scale: number,
   noteIndex: number,
-  seed: number
+  seed: number,
+  lowDetail = false
 ): AnimatedFlower {
   const disposables: Array<{ dispose: () => void }> = [];
   const root = new THREE.Group();
@@ -119,18 +121,27 @@ export function buildPeonyFlower(
   });
   disposables.push(petalTex);
 
-  const makePetalMat = (tint: string) =>
-    new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(tint),
-      map: petalTex,
-      bumpMap: textures.petalBump,
-      bumpScale: 0.008,
-      roughness: 0.5,
-      sheen: 0.88,
-      sheenRoughness: 0.56,
-      sheenColor: new THREE.Color(palette.sheen),
-      side: THREE.DoubleSide,
-    });
+  const makePetalMat = (tint: string): THREE.Material =>
+    lowDetail
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(tint),
+          map: petalTex,
+          bumpMap: textures.petalBump,
+          bumpScale: 0.008,
+          roughness: 0.48,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(tint),
+          map: petalTex,
+          bumpMap: textures.petalBump,
+          bumpScale: 0.008,
+          roughness: 0.5,
+          sheen: 0.88,
+          sheenRoughness: 0.56,
+          sheenColor: new THREE.Color(palette.sheen),
+          side: THREE.DoubleSide,
+        });
 
   const innerMat = makePetalMat(palette.innerTint);
   const outerMat = makePetalMat(palette.outerTint);
@@ -140,26 +151,42 @@ export function buildPeonyFlower(
     roughness: 0.64,
   });
 
-  const leafMat = new THREE.MeshPhysicalMaterial({
-    map: textures.leafMap,
-    bumpMap: textures.leafBump,
-    bumpScale: 0.01,
-    alphaMap: textures.leafAlpha,
-    alphaTest: 0.45,
-    roughness: 0.44,
-    clearcoat: 0.18,
-    side: THREE.DoubleSide,
-  });
+  const leafMat = lowDetail
+    ? new THREE.MeshStandardMaterial({
+        map: textures.leafMap,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.45,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: textures.leafMap,
+        bumpMap: textures.leafBump,
+        bumpScale: 0.01,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.44,
+        clearcoat: 0.18,
+        side: THREE.DoubleSide,
+      });
   disposables.push(innerMat, outerMat, stemMat, leafMat);
 
-  const { mesh: stemMesh, curve } = createCurvedStem(stemPoints, 0.026 * scale, 0.02 * scale, stemMat);
+  const { mesh: stemMesh, curve } = createCurvedStem(
+    stemPoints,
+    0.026 * scale,
+    0.02 * scale,
+    stemMat,
+    lowDetail ? 18 : 28,
+    lowDetail ? 7 : 9,
+    !lowDetail
+  );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
   for (let l = 0; l < 2; l++) {
     const t = 0.74 + l * 0.13;
     const pt = curve.getPointAt(t);
-    const leaf = createBotanicalLeafMesh(0.22 * scale, 0.13 * scale, leafMat);
+    const leaf = createBotanicalLeafMesh(0.22 * scale, 0.13 * scale, leafMat, !lowDetail);
     leaf.position.copy(pt);
     leaf.rotation.order = 'YXZ';
     leaf.rotation.set(0.95, seed + l * 2.5, 0.25);
@@ -190,15 +217,20 @@ export function buildPeonyFlower(
   centerMesh.position.y = 0.042 * scale;
   head.add(centerMesh);
 
-  const antherGeo = new THREE.SphereGeometry(0.009 * scale, 6, 5);
+  const antherCount = lowDetail ? 24 : 32;
+  const antherGeo = new THREE.SphereGeometry(0.009 * scale, 5, 4);
+  const antherInstanced = new THREE.InstancedMesh(antherGeo, centerMat, antherCount);
   disposables.push(antherGeo);
-  for (let s = 0; s < 32; s++) {
+  const dummy = new THREE.Object3D();
+  for (let s = 0; s < antherCount; s++) {
     const ang = s * 2.3999;
-    const rad = (0.025 + Math.sqrt(s / 32) * 0.042) * scale;
-    const dot = new THREE.Mesh(antherGeo, centerMat);
-    dot.position.set(Math.cos(ang) * rad, (0.046 + (s % 3) * 0.009) * scale, Math.sin(ang) * rad);
-    head.add(dot);
+    const rad = (0.025 + Math.sqrt(s / antherCount) * 0.042) * scale;
+    dummy.position.set(Math.cos(ang) * rad, (0.046 + (s % 3) * 0.009) * scale, Math.sin(ang) * rad);
+    dummy.updateMatrix();
+    antherInstanced.setMatrixAt(s, dummy.matrix);
   }
+  antherInstanced.instanceMatrix.needsUpdate = true;
+  head.add(antherInstanced);
 
   // Lush bowl of cupped ruffled petals (inner petals cup upward, outer guard petals open wide)
   const petalRigs: PetalRig[] = [];
@@ -214,7 +246,14 @@ export function buildPeonyFlower(
   let idx = 0;
   for (let l = 0; l < layers.length; l++) {
     const layer = layers[l];
-    const geo = createPeonyPetalGeometry(layer.w, layer.h, layer.cup, layer.crinkle, seed + l * 2.1);
+    const geo = createPeonyPetalGeometry(
+      layer.w,
+      layer.h,
+      layer.cup,
+      layer.crinkle,
+      seed + l * 2.1,
+      lowDetail
+    );
     disposables.push(geo);
 
     for (let p = 0; p < layer.count; p++) {

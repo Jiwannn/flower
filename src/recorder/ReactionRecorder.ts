@@ -1,4 +1,4 @@
-export type RecordingMode = 'video' | 'audio';
+export type RecordingMode = 'video' | 'audio' | 'gift';
 
 export interface RecordedReaction {
   blob: Blob;
@@ -10,20 +10,23 @@ export interface RecordedReaction {
 }
 
 export interface RecorderCallbacks {
-  onStreamReady: (stream: MediaStream, mode: RecordingMode) => void;
+  onStreamReady: (stream: MediaStream, mode: 'video' | 'audio') => void;
   onStreamError: (message: string) => void;
   onTick: (elapsedSeconds: number) => void;
   onAudioLevel: (levels: number[]) => void;
   onFinished: (recording: RecordedReaction) => void;
+  onRecordError?: (message: string) => void;
 }
 
 /**
- * Handles camera/microphone capture and MediaRecorder lifecycle
- * before the recipient opens the 3D flower gift.
+ * Handles camera/microphone (or 3D gift canvas) capture and MediaRecorder
+ * lifecycle before and during the gift reveal.
  */
 export class ReactionRecorder {
-  private mode: RecordingMode = 'video';
+  private mode: 'video' | 'audio' = 'video';
+  private activeRecordMode: RecordingMode = 'video';
   private stream: MediaStream | null = null;
+  private canvasStream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private timerInterval: number | null = null;
@@ -36,15 +39,34 @@ export class ReactionRecorder {
 
   constructor(private readonly callbacks: RecorderCallbacks) {}
 
-  public getMode(): RecordingMode {
+  public getMode(): 'video' | 'audio' {
     return this.mode;
+  }
+
+  public getActiveRecordMode(): RecordingMode {
+    return this.activeRecordMode;
+  }
+
+  public getStream(): MediaStream | null {
+    return this.stream;
+  }
+
+  public isRecording(): boolean {
+    return this.recorder !== null && this.recorder.state === 'recording';
+  }
+
+  public hasLiveStream(): boolean {
+    return (
+      this.stream !== null &&
+      this.stream.getTracks().some((track) => track.readyState === 'live')
+    );
   }
 
   public getLatestRecording(): RecordedReaction | null {
     return this.latestRecording;
   }
 
-  public async setMode(mode: RecordingMode): Promise<void> {
+  public async setMode(mode: 'video' | 'audio'): Promise<void> {
     this.mode = mode;
     await this.initStream();
   }
@@ -82,7 +104,9 @@ export class ReactionRecorder {
             };
 
       this.stream = await navigator.mediaDevices.getUserMedia(constraints);
-      this.setupLevelMonitor(this.stream);
+      if (this.mode === 'audio') {
+        this.setupLevelMonitor(this.stream);
+      }
       this.callbacks.onStreamReady(this.stream, this.mode);
       return true;
     } catch (err) {
@@ -93,10 +117,27 @@ export class ReactionRecorder {
   }
 
   public startRecording(): boolean {
-    if (!this.stream) {
+    if (!this.hasLiveStream() || !this.stream) {
       this.callbacks.onStreamError('Camera or microphone is not ready yet.');
       return false;
     }
+    return this.beginRecorder(this.stream, this.mode);
+  }
+
+  public startCanvasRecording(canvas: HTMLCanvasElement): boolean {
+    const captureFn = (
+      canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }
+    ).captureStream;
+    if (typeof captureFn !== 'function') {
+      this.callbacks.onRecordError?.('Recording the 3D view is not supported in this browser.');
+      return false;
+    }
+    this.stopCanvasStream();
+    this.canvasStream = captureFn.call(canvas, 30);
+    return this.beginRecorder(this.canvasStream, 'gift');
+  }
+
+  private beginRecorder(targetStream: MediaStream, recordMode: RecordingMode): boolean {
     if (typeof MediaRecorder === 'undefined') {
       this.callbacks.onStreamError('MediaRecorder is unavailable in this browser.');
       return false;
@@ -104,14 +145,16 @@ export class ReactionRecorder {
 
     this.revokeLatestRecording();
     this.chunks = [];
+    this.activeRecordMode = recordMode;
 
-    const mimeType = this.pickSupportedMimeType(this.mode);
+    const mimeMode: 'video' | 'audio' = recordMode === 'audio' ? 'audio' : 'video';
+    const mimeType = this.pickSupportedMimeType(mimeMode);
     const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
 
     try {
-      this.recorder = new MediaRecorder(this.stream, options);
+      this.recorder = new MediaRecorder(targetStream, options);
     } catch {
-      this.recorder = new MediaRecorder(this.stream);
+      this.recorder = new MediaRecorder(targetStream);
     }
 
     this.recorder.ondataavailable = (event: BlobEvent) => {
@@ -120,10 +163,22 @@ export class ReactionRecorder {
       }
     };
 
+    this.recorder.onerror = () => {
+      this.callbacks.onRecordError?.('Recording interrupted by the browser.');
+    };
+
     this.recorder.onstop = () => {
+      if (this.timerInterval !== null) {
+        window.clearInterval(this.timerInterval);
+        this.timerInterval = null;
+      }
+      this.stopCanvasStream();
+
       const elapsedSeconds = Math.max(1, Math.round((Date.now() - this.startTimeMs) / 1000));
       const finalMime =
-        this.recorder?.mimeType || mimeType || (this.mode === 'video' ? 'video/webm' : 'audio/webm');
+        this.recorder?.mimeType ||
+        mimeType ||
+        (recordMode === 'audio' ? 'audio/webm' : 'video/webm');
       const blob = new Blob(this.chunks, { type: finalMime });
       const url = URL.createObjectURL(blob);
       const fileExtension = finalMime.includes('mp4') ? 'mp4' : 'webm';
@@ -132,7 +187,7 @@ export class ReactionRecorder {
         blob,
         url,
         mimeType: finalMime,
-        mode: this.mode,
+        mode: recordMode,
         durationSeconds: elapsedSeconds,
         fileExtension,
       };
@@ -141,7 +196,12 @@ export class ReactionRecorder {
 
     this.startTimeMs = Date.now();
     this.callbacks.onTick(0);
-    this.recorder.start(250);
+
+    try {
+      this.recorder.start(500);
+    } catch {
+      this.recorder.start();
+    }
 
     this.timerInterval = window.setInterval(() => {
       const secs = Math.floor((Date.now() - this.startTimeMs) / 1000);
@@ -157,6 +217,11 @@ export class ReactionRecorder {
       this.timerInterval = null;
     }
     if (this.recorder && this.recorder.state !== 'inactive') {
+      try {
+        this.recorder.requestData();
+      } catch {
+        // Some browsers do not support requestData right before stop
+      }
       this.recorder.stop();
     }
   }
@@ -179,6 +244,15 @@ export class ReactionRecorder {
     }
   }
 
+  private stopCanvasStream(): void {
+    if (this.canvasStream) {
+      for (const track of this.canvasStream.getTracks()) {
+        track.stop();
+      }
+      this.canvasStream = null;
+    }
+  }
+
   private revokeLatestRecording(): void {
     if (this.latestRecording) {
       URL.revokeObjectURL(this.latestRecording.url);
@@ -189,6 +263,7 @@ export class ReactionRecorder {
   public dispose(): void {
     this.stopRecording();
     this.stopMediaTracks();
+    this.stopCanvasStream();
     this.revokeLatestRecording();
   }
 
@@ -216,7 +291,7 @@ export class ReactionRecorder {
     sample();
   }
 
-  private pickSupportedMimeType(mode: RecordingMode): string {
+  private pickSupportedMimeType(mode: 'video' | 'audio'): string {
     const candidates =
       mode === 'video'
         ? [
@@ -238,15 +313,15 @@ export class ReactionRecorder {
   private describeMediaError(err: unknown): string {
     if (err instanceof DOMException) {
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        return 'Camera or microphone permission was denied. Allow access in your browser bar and tap "Enable Camera & Mic", or continue below.';
+        return 'Camera or microphone permission was denied. Allow access in your browser bar and tap "Allow Camera & Mic", or Skip below.';
       }
       if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-        return 'No camera or microphone was detected on this device. Try Voice Only or continue below.';
+        return 'No camera or microphone was detected on this device. Try Voice or Skip below.';
       }
       if (err.name === 'NotReadableError') {
         return 'Your camera is currently being used by another app.';
       }
     }
-    return 'Could not access camera/microphone. You can try again or continue to your gift.';
+    return 'Could not access camera/microphone. You can try again or Skip to your gift.';
   }
 }

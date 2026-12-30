@@ -85,10 +85,11 @@ function createRosePetalGeometry(
   height: number,
   cupDepth: number,
   reflexAmount: number,
-  ruffleSeed: number
+  ruffleSeed: number,
+  lowDetail = false
 ): THREE.BufferGeometry {
-  const segX = 12;
-  const segY = 14;
+  const segX = lowDetail ? 7 : 9;
+  const segY = lowDetail ? 8 : 11;
   const geo = new THREE.PlaneGeometry(width, height, segX, segY);
   geo.translate(0, height * 0.5, 0);
 
@@ -131,7 +132,8 @@ export function buildRealisticRose(
   stemPoints: THREE.Vector3[],
   scale: number,
   noteIndex: number,
-  seed: number
+  seed: number,
+  lowDetail = false
 ): AnimatedFlower {
   const disposables: Array<{ dispose: () => void }> = [];
 
@@ -144,23 +146,35 @@ export function buildRealisticRose(
   });
   disposables.push(petalTex);
 
-  const makePetalMat = (tintHex: string) =>
-    new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(tintHex),
-      map: petalTex,
-      bumpMap: textures.petalBump,
-      bumpScale: 0.009,
-      roughness: palette.luminous ? 0.36 : 0.46,
-      metalness: 0.0,
-      sheen: 0.94,
-      sheenRoughness: 0.5,
-      sheenColor: new THREE.Color(palette.sheen),
-      clearcoat: palette.luminous ? 0.24 : 0.08,
-      clearcoatRoughness: 0.55,
-      emissive: palette.luminous ? new THREE.Color('#661830') : new THREE.Color('#000000'),
-      emissiveIntensity: palette.luminous ? 0.26 : 0,
-      side: THREE.DoubleSide,
-    });
+  const makePetalMat = (tintHex: string): THREE.Material =>
+    lowDetail
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(tintHex),
+          map: petalTex,
+          bumpMap: textures.petalBump,
+          bumpScale: 0.009,
+          roughness: palette.luminous ? 0.34 : 0.44,
+          metalness: 0.0,
+          emissive: palette.luminous ? new THREE.Color('#661830') : new THREE.Color('#000000'),
+          emissiveIntensity: palette.luminous ? 0.28 : 0,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(tintHex),
+          map: petalTex,
+          bumpMap: textures.petalBump,
+          bumpScale: 0.009,
+          roughness: palette.luminous ? 0.36 : 0.46,
+          metalness: 0.0,
+          sheen: 0.94,
+          sheenRoughness: 0.5,
+          sheenColor: new THREE.Color(palette.sheen),
+          clearcoat: palette.luminous ? 0.24 : 0.08,
+          clearcoatRoughness: 0.55,
+          emissive: palette.luminous ? new THREE.Color('#661830') : new THREE.Color('#000000'),
+          emissiveIntensity: palette.luminous ? 0.26 : 0,
+          side: THREE.DoubleSide,
+        });
 
   const innerMat = makePetalMat(palette.innerTint);
   const midMat = makePetalMat('#f5ebee');
@@ -188,20 +202,36 @@ export function buildRealisticRose(
     roughness: 0.62,
     metalness: 0.02,
   });
-  const leafMat = new THREE.MeshPhysicalMaterial({
-    map: textures.leafMap,
-    bumpMap: textures.leafBump,
-    bumpScale: 0.012,
-    alphaMap: textures.leafAlpha,
-    alphaTest: 0.45,
-    roughness: 0.38,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.4,
-    side: THREE.DoubleSide,
-  });
+  const leafMat = lowDetail
+    ? new THREE.MeshStandardMaterial({
+        map: textures.leafMap,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.42,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: textures.leafMap,
+        bumpMap: textures.leafBump,
+        bumpScale: 0.012,
+        alphaMap: textures.leafAlpha,
+        alphaTest: 0.45,
+        roughness: 0.38,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.4,
+        side: THREE.DoubleSide,
+      });
   disposables.push(stemMat, leafMat);
 
-  const { mesh: stemMesh, curve } = createCurvedStem(stemPoints, 0.028 * scale, 0.021 * scale, stemMat);
+  const { mesh: stemMesh, curve } = createCurvedStem(
+    stemPoints,
+    0.028 * scale,
+    0.021 * scale,
+    stemMat,
+    lowDetail ? 18 : 28,
+    lowDetail ? 7 : 9,
+    !lowDetail
+  );
   disposables.push(stemMesh.geometry);
   root.add(stemMesh);
 
@@ -217,13 +247,13 @@ export function buildRealisticRose(
     leafCluster.rotation.order = 'YXZ';
     leafCluster.rotation.set(0.35, azimuth, 0.35);
 
-    const mainLeaf = createBotanicalLeafMesh(0.24 * scale, 0.14 * scale, leafMat);
+    const mainLeaf = createBotanicalLeafMesh(0.24 * scale, 0.14 * scale, leafMat, !lowDetail);
     mainLeaf.rotation.x = 0.85;
     disposables.push(mainLeaf.geometry);
     leafCluster.add(mainLeaf);
 
     for (const side of [-1, 1]) {
-      const sideLeaf = createBotanicalLeafMesh(0.16 * scale, 0.095 * scale, leafMat);
+      const sideLeaf = createBotanicalLeafMesh(0.16 * scale, 0.095 * scale, leafMat, !lowDetail);
       sideLeaf.position.set(side * 0.02 * scale, 0.05 * scale, 0);
       sideLeaf.rotation.set(0.95, side * 0.75, side * 0.25);
       disposables.push(sideLeaf.geometry);
@@ -236,18 +266,20 @@ export function buildRealisticRose(
     root.add(leafCluster);
   }
 
-  // Thorns on upper stem
-  const thornGeo = new THREE.ConeGeometry(0.012 * scale, 0.042 * scale, 6);
-  disposables.push(thornGeo);
-  for (let th = 0; th < 3; th++) {
-    const t = 0.62 + th * 0.13;
-    const pt = curve.getPointAt(t);
-    const thorn = new THREE.Mesh(thornGeo, stemMat);
-    thorn.position.copy(pt);
-    thorn.rotation.order = 'YXZ';
-    thorn.rotation.set(1.25, seed + th * 2.1, 0);
-    thorn.translateY(0.022 * scale);
-    root.add(thorn);
+  // Thorns on upper stem (desktop detail)
+  if (!lowDetail) {
+    const thornGeo = new THREE.ConeGeometry(0.012 * scale, 0.042 * scale, 6);
+    disposables.push(thornGeo);
+    for (let th = 0; th < 3; th++) {
+      const t = 0.62 + th * 0.13;
+      const pt = curve.getPointAt(t);
+      const thorn = new THREE.Mesh(thornGeo, stemMat);
+      thorn.position.copy(pt);
+      thorn.rotation.order = 'YXZ';
+      thorn.rotation.set(1.25, seed + th * 2.1, 0);
+      thorn.translateY(0.022 * scale);
+      root.add(thorn);
+    }
   }
 
   // Flower head at tip of stem
@@ -264,7 +296,7 @@ export function buildRealisticRose(
   disposables.push(recepGeo);
   head.add(new THREE.Mesh(recepGeo, stemMat));
 
-  const sepalGeo = createRosePetalGeometry(0.065 * scale, 0.16 * scale, 0.025 * scale, 0.055 * scale, seed);
+  const sepalGeo = createRosePetalGeometry(0.065 * scale, 0.16 * scale, 0.025 * scale, 0.055 * scale, seed, true);
   disposables.push(sepalGeo);
   for (let s = 0; s < 5; s++) {
     const sepalAnchor = new THREE.Group();
@@ -369,7 +401,8 @@ export function buildRealisticRose(
       whorl.height,
       whorl.cup,
       whorl.reflex,
-      seed + w * 1.7
+      seed + w * 1.7,
+      lowDetail
     );
     disposables.push(sharedGeo);
 

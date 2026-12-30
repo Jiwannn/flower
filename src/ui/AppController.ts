@@ -3,7 +3,6 @@ import { AmbientAudioPlayer } from '../audio/ambientAudio';
 import {
   ReactionRecorder,
   type RecordedReaction,
-  type RecordingMode,
 } from '../recorder/ReactionRecorder';
 import { BouquetScene, type LensPreset, type LightingMood } from '../scene/BouquetScene';
 
@@ -59,6 +58,8 @@ export class AppController {
   private readonly downloadRecLink = byId<HTMLAnchorElement>('download-rec-link');
   private readonly unlockGiftBtn = byId<HTMLButtonElement>('unlock-gift-btn');
   private readonly skipRecBtn = byId<HTMLButtonElement>('skip-rec-btn');
+  private readonly livePipBar = byId<HTMLDivElement>('live-pip-bar');
+  private readonly hudPipVideo = byId<HTMLVideoElement>('hud-pip-video');
   private readonly hudRecPill = byId<HTMLButtonElement>('hud-rec-pill');
   private readonly hudRecLabel = byId<HTMLSpanElement>('hud-rec-label');
   private readonly levelBars = Array.from(
@@ -68,6 +69,7 @@ export class AppController {
   // HUD & Modals
   private readonly hudDate = byId<HTMLSpanElement>('hud-date');
   private readonly hudHeadline = byId<HTMLHeadingElement>('hud-headline');
+  private readonly hudRecordBtn = byId<HTMLButtonElement>('hud-record-btn');
   private readonly tourBtn = byId<HTMLButtonElement>('tour-btn');
   private readonly flowerShowerBtn = byId<HTMLButtonElement>('flower-shower-btn');
   private readonly toggleLetterBtn = byId<HTMLButtonElement>('toggle-letter-btn');
@@ -102,9 +104,9 @@ export class AppController {
   private readonly bouquetScene: BouquetScene;
 
   private noteHideTimer: number | null = null;
-  private postOpenRecInterval: number | null = null;
   private isActivelyRecording = false;
   private hasOpenedGift = false;
+  private musicDeferredForRecording = false;
   private lensPreset: LensPreset = '50mm';
 
   constructor() {
@@ -125,10 +127,17 @@ export class AppController {
       onStreamReady: (stream, mode) => this.handleStreamReady(stream, mode),
       onStreamError: (msg) => this.handleStreamError(msg),
       onTick: (secs) => {
-        this.recTimer.textContent = formatTimer(secs);
+        const formatted = formatTimer(secs);
+        this.recTimer.textContent = formatted;
+        this.hudRecLabel.textContent = `${formatted} · Stop`;
       },
       onAudioLevel: (bars) => this.renderAudioLevels(bars),
       onFinished: (recording) => this.handleRecordingFinished(recording),
+      onRecordError: () => {
+        this.isActivelyRecording = false;
+        this.livePipBar.classList.add('is-hidden');
+        this.hudRecordBtn.classList.remove('is-hidden');
+      },
     });
 
     this.bindEvents();
@@ -171,7 +180,8 @@ export class AppController {
     this.startRecBtn.addEventListener('click', () => this.startRecording());
     this.stopRecBtn.addEventListener('click', () => this.stopRecording());
     this.openWhileRecBtn.addEventListener('click', () => void this.unwrapGift());
-    this.hudRecPill.addEventListener('click', () => this.finishLiveReactionCapture());
+    this.hudRecPill.addEventListener('click', () => this.stopRecording());
+    this.hudRecordBtn.addEventListener('click', () => void this.startHudRecording());
     this.rerecordBtn.addEventListener('click', () => void this.resetToLivePreview());
     this.unlockGiftBtn.addEventListener('click', () => void this.unwrapGift());
     this.skipRecBtn.addEventListener('click', () => void this.unwrapGift());
@@ -214,7 +224,7 @@ export class AppController {
     }
   }
 
-  private async switchMode(mode: RecordingMode): Promise<void> {
+  private async switchMode(mode: 'video' | 'audio'): Promise<void> {
     if (this.recorder.getMode() === mode) return;
 
     this.modeVideoBtn.classList.toggle('is-active', mode === 'video');
@@ -231,7 +241,7 @@ export class AppController {
     await this.recorder.setMode(mode);
   }
 
-  private handleStreamReady(stream: MediaStream, mode: RecordingMode): void {
+  private handleStreamReady(stream: MediaStream, mode: 'video' | 'audio'): void {
     this.cameraPlaceholder.classList.add('is-hidden');
     this.retryMediaBtn.classList.add('is-hidden');
     this.recorderError.classList.add('is-hidden');
@@ -244,6 +254,7 @@ export class AppController {
       this.audioVisualizer.classList.add('is-hidden');
       this.liveVideo.classList.remove('is-hidden');
       this.liveVideo.srcObject = stream;
+      void this.liveVideo.play().catch(() => {});
     } else {
       this.liveVideo.srcObject = null;
       this.liveVideo.classList.add('is-hidden');
@@ -282,6 +293,33 @@ export class AppController {
     }
   }
 
+  private async startHudRecording(): Promise<void> {
+    if (this.isActivelyRecording) return;
+
+    // Pause ambient audio so mic capture stays clean on mobile
+    if (this.ambientAudio.isPlaying()) {
+      this.ambientAudio.stop();
+      this.updateMusicButton(false);
+      this.musicDeferredForRecording = true;
+    }
+
+    let started = false;
+    if (this.recorder.hasLiveStream() || (await this.recorder.initStream())) {
+      started = this.recorder.startRecording();
+    } else {
+      // Fallback: record the 3D bouquet canvas directly if camera/mic is unavailable
+      const canvas = this.sceneContainer.querySelector('canvas');
+      if (canvas) {
+        started = this.recorder.startCanvasRecording(canvas);
+      }
+    }
+
+    if (!started) return;
+    this.isActivelyRecording = true;
+    this.hudRecordBtn.classList.add('is-hidden');
+    this.showLivePipBar();
+  }
+
   private stopRecording(): void {
     this.isActivelyRecording = false;
     this.recorder.stopRecording();
@@ -294,11 +332,18 @@ export class AppController {
 
   private handleRecordingFinished(recording: RecordedReaction): void {
     this.isActivelyRecording = false;
-    this.hudRecPill.classList.add('is-hidden');
+    this.livePipBar.classList.add('is-hidden');
+    this.hudPipVideo.srcObject = null;
+    this.hudPipVideo.classList.add('is-hidden');
 
     if (this.hasOpenedGift) {
-      // Gift is already open — release camera/mic now that the blob is ready
       this.recorder.stopMediaTracks();
+      this.hudRecordBtn.classList.remove('is-hidden');
+      if (this.musicDeferredForRecording) {
+        this.musicDeferredForRecording = false;
+        void this.ambientAudio.start();
+        this.updateMusicButton(true);
+      }
     } else {
       this.postRecActions.classList.remove('is-hidden');
       this.downloadRecLink.href = recording.url;
@@ -317,6 +362,20 @@ export class AppController {
     }
 
     this.viewReactionBtn.classList.remove('is-hidden');
+  }
+
+  private showLivePipBar(): void {
+    const activeMode = this.recorder.getActiveRecordMode();
+    const stream = this.recorder.getStream();
+    if (activeMode === 'video' && stream) {
+      this.hudPipVideo.srcObject = stream;
+      this.hudPipVideo.classList.remove('is-hidden');
+      void this.hudPipVideo.play().catch(() => {});
+    } else {
+      this.hudPipVideo.srcObject = null;
+      this.hudPipVideo.classList.add('is-hidden');
+    }
+    this.livePipBar.classList.remove('is-hidden');
   }
 
   private async resetToLivePreview(): Promise<void> {
@@ -341,19 +400,6 @@ export class AppController {
     }
   }
 
-  private finishLiveReactionCapture(): void {
-    if (this.postOpenRecInterval !== null) {
-      window.clearInterval(this.postOpenRecInterval);
-      this.postOpenRecInterval = null;
-    }
-    if (this.isActivelyRecording) {
-      this.stopRecording();
-    } else {
-      this.hudRecPill.classList.add('is-hidden');
-      this.recorder.stopMediaTracks();
-    }
-  }
-
   private async unwrapGift(): Promise<void> {
     if (this.hasOpenedGift) return;
     this.hasOpenedGift = true;
@@ -362,35 +408,23 @@ export class AppController {
     this.playbackVideo.pause();
     this.playbackAudio.pause();
 
-    // Only release camera/mic right away if she already finished recording (or skipped)
-    if (!keepRecordingDuringReveal) {
-      this.recorder.stopMediaTracks();
+    if (keepRecordingDuringReveal) {
+      // Mount live camera PiP BEFORE hiding the gate so mobile browsers never pause the camera stream
+      this.showLivePipBar();
+      this.hudRecordBtn.classList.add('is-hidden');
+      this.musicDeferredForRecording = true;
     } else {
-      let remainingSec = 10;
-      this.hudRecLabel.textContent = `Recording (${remainingSec}s) · Stop`;
-      this.hudRecPill.classList.remove('is-hidden');
-      this.postOpenRecInterval = window.setInterval(() => {
-        remainingSec -= 1;
-        if (remainingSec <= 0) {
-          this.finishLiveReactionCapture();
-        } else {
-          this.hudRecLabel.textContent = `Recording (${remainingSec}s) · Stop`;
-        }
-      }, 1000);
+      this.recorder.stopMediaTracks();
+      await this.ambientAudio.start();
+      this.updateMusicButton(true);
     }
 
-    // Fade out recorder gate
     this.recorderGate.classList.add('is-leaving');
 
-    // Reveal romantic curtain briefly
     this.unwrapCurtain.classList.remove('is-hidden');
     requestAnimationFrame(() => {
       this.unwrapCurtain.classList.add('is-visible');
     });
-
-    // Gently start ambient music on user gesture
-    await this.ambientAudio.start();
-    this.updateMusicButton(true);
 
     window.setTimeout(() => {
       this.recorderGate.classList.add('is-hidden');
@@ -406,7 +440,6 @@ export class AppController {
         this.unwrapCurtain.classList.add('is-hidden');
       }, 950);
 
-      // Show the first flower love note once the overhead-to-side sweep settles
       window.setTimeout(() => {
         this.showFlowerNote(ANNIVERSARY_CONFIG.flowerNotes[0].species, 0);
       }, 4400);
@@ -435,14 +468,14 @@ export class AppController {
     this.modalDownloadLink.href = rec.url;
     this.modalDownloadLink.download = `surprise-reaction.${rec.fileExtension}`;
 
-    if (rec.mode === 'video') {
-      this.modalPlaybackAudio.classList.add('is-hidden');
-      this.modalPlaybackVideo.src = rec.url;
-      this.modalPlaybackVideo.classList.remove('is-hidden');
-    } else {
+    if (rec.mode === 'audio') {
       this.modalPlaybackVideo.classList.add('is-hidden');
       this.modalPlaybackAudio.src = rec.url;
       this.modalPlaybackAudio.classList.remove('is-hidden');
+    } else {
+      this.modalPlaybackAudio.classList.add('is-hidden');
+      this.modalPlaybackVideo.src = rec.url;
+      this.modalPlaybackVideo.classList.remove('is-hidden');
     }
 
     this.reactionModal.classList.remove('is-hidden');
@@ -471,10 +504,6 @@ export class AppController {
   }
 
   public dispose(): void {
-    if (this.postOpenRecInterval !== null) {
-      window.clearInterval(this.postOpenRecInterval);
-      this.postOpenRecInterval = null;
-    }
     if (this.noteHideTimer !== null) {
       window.clearTimeout(this.noteHideTimer);
       this.noteHideTimer = null;
